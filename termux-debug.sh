@@ -3,8 +3,22 @@ set -euo pipefail
 umask 077
 
 main() {
-    local root log tools sdk staging dist build_counter_file build_num prev_num diag_code diag_version commit_sha apk out apk_out
-    root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local script_path root log tools sdk staging dist build_counter_file build_num prev_num diag_code diag_version commit_sha apk out apk_out
+    script_path="${BASH_SOURCE[0]:-${0:-}}"
+    if [[ -n "$script_path" && -f "$script_path" ]]; then
+        root="$(cd "$(dirname "$script_path")" && pwd)"
+    else
+        root="$HOME"
+    fi
+
+    # Self-install as global `rail` command in Termux when invoked from a local script file
+    if [[ -n "${PREFIX:-}" && -d "$PREFIX/bin" && -n "$script_path" && -f "$script_path" ]]; then
+        if [[ "$(realpath "$script_path" 2>/dev/null || echo "")" != "$PREFIX/bin/rail" ]]; then
+            cp -f "$script_path" "$PREFIX/bin/rail" 2>/dev/null || true
+            chmod +x "$PREFIX/bin/rail" 2>/dev/null || true
+        fi
+    fi
+
     log="$HOME/rail-debug-build.log"
     exec > >(tee "$log") 2>&1
     trap 'echo "Build failed at line $LINENO. See $log"' ERR
@@ -13,12 +27,12 @@ main() {
     pkg install -y git openjdk-17 aapt2 wget unzip
 
     export JAVA_HOME="$PREFIX/lib/jvm/java-17-openjdk"
-    export PATH="$JAVA_HOME/bin:$PATH"
+    export PATH="$JAVA_HOME/bin:$PREFIX/bin:$PATH"
     export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
     local repo_url="${REPO_URL:-https://github.com/jatintomar/Rail.git}"
-    local branch="${DIAG_BRANCH:-diagnostics}"
+    local branch="${DIAG_BRANCH:-main}"
     tools="$HOME/.rail-build"
     mkdir -p "$tools" "$ANDROID_HOME/cmdline-tools"
     cd "$tools"
@@ -36,6 +50,12 @@ main() {
         root="$(mktemp -d "$tools/source.XXXXXX")"
         echo "Cloning fresh $repo_url (branch: $branch) into $root..."
         git clone --depth 1 --branch "$branch" "$repo_url" "$root"
+    fi
+
+    # Keep global `rail` command updated from freshly synced repo
+    if [[ -n "${PREFIX:-}" && -d "$PREFIX/bin" && -f "$root/termux-debug.sh" ]]; then
+        cp -f "$root/termux-debug.sh" "$PREFIX/bin/rail" 2>/dev/null || true
+        chmod +x "$PREFIX/bin/rail" 2>/dev/null || true
     fi
 
     commit_sha="$(git -C "$root" rev-parse --short HEAD 2>/dev/null || echo "nogit")"
