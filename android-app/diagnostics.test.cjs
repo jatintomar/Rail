@@ -38,6 +38,11 @@ assert.deepEqual(observed.controls,["availability:disabled","class_2S:selected"]
 assert.equal(observed.expectedClass,"2S");
 assert(!JSON.stringify(observed).includes("NEVER_EXPORT"));
 assert(!JSON.stringify(observed).includes("/secret"));
+listeners.error({message:"NEVER_EXPORT",filename:"rail-autofill.js",error:{stack:"Error: NEVER_EXPORT\n at test (rail-autofill.js:22:11)\n at secret (https://www.irctc.co.in/NEVER_EXPORT:1:22268)"}});
+const ex=run();
+assert.deepEqual(ex.execution[0].frames,["autofill:22:11","site:1:22268"]);
+assert(!JSON.stringify(ex).includes("NEVER_EXPORT"));
+assert.deepEqual(run().execution,[]);
 location.pathname="/payment";
 assert.deepEqual(run().fields,[]);
 window.__railDiagnosticsV1.stop();
