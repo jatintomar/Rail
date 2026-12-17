@@ -33,7 +33,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
     private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|other)"
     private val controlState = Regex("$control:(visible|hidden|disabled|selected)")
     private val safeDetail = Regex("$control|img|link|script|video|audio|unknown|" +
-        "(?:not_callable|property_access|undefined_symbol|syntax|unknown):(?:site|external|unknown):[0-9]{1,8}:[0-9]{1,8}")
+        "(?:not_callable|property_access|undefined_symbol|syntax|unknown):(?:site|autofill|external|unknown):[0-9]{1,8}:[0-9]{1,8}")
     private val allowed = setOf("trusted_click","trusted_change","trusted_input",
         "synthetic_click","synthetic_change","synthetic_input","type_error","js_error",
         "promise_error","resource_error","invalid_from","invalid_to","invalid_date")
