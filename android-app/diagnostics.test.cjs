@@ -76,4 +76,58 @@ window.__railDiagnosticsV1.stop();
 assert.equal(Object.keys(listeners).length,0);
 location.origin="https://example.org";
 assert.equal(run(),null);
-console.log("Diagnostic checks passed");
+
+// Extended V5 diagnostic assertions: IRCTC alert banners, fetch 503 category, booking pageState & autoActions
+(function verifyExtendedDiagnostics() {
+  const extListeners = {};
+  let origFetchCalled = 0;
+  const origFetch = async () => { origFetchCalled++; return { status: 503 }; };
+  const extWindow = {
+    addEventListener(t, fn) { extListeners[t] = fn; },
+    removeEventListener(t) { delete extListeners[t]; },
+    fetch: origFetch,
+    __tatkalLastConfig: { passengers: [{ name: "SECRET_PAX" }], travelClass: "3A" },
+    __railActionReports: [{ kind: "clicked", name: "calculate_fare", at: 1234 }]
+  };
+  const extLocation = { origin: "https://www.irctc.co.in", pathname: "/eticket/pax-checkout" };
+  const alertNode = { getClientRects: () => [1], innerText: "Session Expired please login again SECRET_PAX", matches: () => false };
+  const noInsBtn = { localName: "button", innerText: "No, I don't want travel insurance", getClientRects: () => [1], getAttribute: k => k === "aria-pressed" ? "true" : null };
+  const upiBtn = { localName: "button", innerText: "Pay through BHIM/UPI", getClientRects: () => [1], getAttribute: k => k === "aria-checked" ? "true" : null };
+  const fareBtn = { localName: "button", innerText: "Calculate Fare", getClientRects: () => [1], disabled: false, getAttribute: () => null };
+  const extDoc = {
+    body: { innerText: "Passengers (1)\nAdd passenger\nTravel Insurance\nCalculate Fare\nSECRET_PAX" },
+    querySelectorAll(sel) {
+      if (sel.includes('[role="alert"]')) return [alertNode];
+      if (sel.includes("button")) return [noInsBtn, upiBtn, fareBtn];
+      return [];
+    }
+  };
+  const extRun = () => JSON.parse(JSON.stringify(vm.runInNewContext(source, { window: extWindow, document: extDoc, location: extLocation, URL })));
+  const first = extRun();
+  assert.equal(first.route, "booking");
+  assert.deepEqual(first.errors, ["irctc_session_expired"]);
+  assert.deepEqual(first.pageState, {
+    paxCount: 1,
+    expectedPax: 1,
+    insurance: "no",
+    upi: "selected",
+    fare: "enabled",
+    modal: "closed",
+    captcha: "hidden"
+  });
+  assert.equal(first.autoActions.length, 1);
+  assert.equal(first.autoActions[0].name, "calculate_fare");
+  assert(!JSON.stringify(first).includes("SECRET_PAX"));
+
+  extWindow.fetch("https://www.irctc.co.in/eticket/availability?secret=SECRET_PAX").then(() => {
+    assert.equal(origFetchCalled, 1);
+    const second = extRun();
+    assert.deepEqual(second.events, ["http_error"]);
+    assert.deepEqual(second.details, ["503:availability"]);
+    assert(!JSON.stringify(second).includes("SECRET_PAX"));
+    extWindow.__railDiagnosticsV1.stop();
+    assert.equal(extWindow.fetch, origFetch);
+    console.log("Diagnostic checks passed");
+  });
+})();
+

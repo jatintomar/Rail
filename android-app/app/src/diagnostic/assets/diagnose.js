@@ -3,10 +3,36 @@
   // Never serialize a DOM node, URL, error message, input value or profile.
   const key = "__railDiagnosticsV1";
   if (!Array.isArray(window.__railExecution)) window.__railExecution = [];
+  if (!Array.isArray(window.__railActionReports)) window.__railActionReports = [];
   const classes = /^(?:SL|[123]A|3E|2S|CC|EC|EA)$/;
+  function visible(node) {
+    return Boolean(node && node.getClientRects && node.getClientRects().length);
+  }
   function currentRoute() {
-    return ["payment","review","passenger","train-list","train-search"]
-      .find(name => location.pathname.includes(name)) || "other";
+    const path = String(location.pathname || "").toLowerCase();
+    const matched = ["payment","review","passenger","booking","train-list","train-search"].find(name => path.includes(name));
+    if (matched) return matched;
+    if (/(?:^|\/)(?:psgninput|traveller|add-passenger|pax)(?:\/|$)/.test(path)) return "passenger";
+    const bodyText = document.body?.innerText || "";
+    if (/\bpassengers\s*\(\s*\d+\s*\)/i.test(bodyText) ||
+        (/\b(add\s+(?:new\s+)?passenger|travel\s+insurance)\b/i.test(bodyText) && /\b(calculate|check)\s+fare\b/i.test(bodyText))) {
+      return "booking";
+    }
+    return "other";
+  }
+  function netCategory(rawUrl) {
+    try {
+      const p = new URL(String(rawUrl || ""), location.origin).pathname.toLowerCase();
+      if (/captcha/.test(p)) return "captcha";
+      if (/auth|login|token|otp|validateuser/.test(p)) return "auth";
+      if (/search/.test(p)) return "search";
+      if (/train|schedule/.test(p)) return "train";
+      if (/avl|avail/.test(p)) return "availability";
+      if (/fare|enq/.test(p)) return "fare";
+      if (/pay|pg|upi/.test(p)) return "payment";
+      if (/book|psgn|pax|boarding|confirm/.test(p)) return "booking";
+    } catch (_) {}
+    return "api";
   }
   function control(node) {
     const text = (node?.innerText || node?.getAttribute?.("aria-label") || "").trim().replace(/\s+/g," ").toUpperCase();
@@ -24,6 +50,9 @@
     if (/^DATE\b/.test(text)) return "date";
     if (/^FROM\b/.test(text)) return "from";
     if (/^TO\b/.test(text)) return "to";
+    if (/^(?:NO,\s*I\s*DON'?T\s*WANT(?:\s*TRAVEL\s*INSURANCE)?|YES,\s*I\s*ACCEPT|TRAVEL\s*INSURANCE)/.test(text)) return "insurance";
+    if (/^(?:PAY\s+THROUGH\s+)?BHIM\s*\/?\s*UPI$|^UPI$/.test(text)) return "upi";
+    if (/CAPTCHA/i.test(node?.id || node?.name || node?.getAttribute?.("placeholder") || "")) return "captcha";
     if (node?.getAttribute?.("role") === "gridcell" || (/^(?:[1-9]|[12][0-9]|3[01])$/.test(text) && node?.closest?.('[role=grid],[role=gridcell],table'))) return "calendar_cell";
     return "other";
   }
@@ -124,9 +153,55 @@
       ["scroll",reset],["pagehide",reset],["click",action],["change",action],["input",action],
       ["error",error],["unhandledrejection",rejection]];
     listeners.forEach(([name,fn]) => window.addEventListener(name,fn,true));
+
+    // Passive network error capture (status code + path category only; never URLs, payloads or headers).
+    const origFetch = typeof window.fetch === "function" ? window.fetch : null;
+    if (origFetch) {
+      window.fetch = function (input, init) {
+        const reqUrl = typeof input === "string" ? input : input?.url || "";
+        const cat = netCategory(reqUrl);
+        return origFetch.apply(this, arguments).then(res => {
+          try {
+            if (currentRoute() !== "payment" && res && res.status >= 400) {
+              record("http_error", res.status + ":" + cat);
+            }
+          } catch (_) {}
+          return res;
+        }, err => {
+          try {
+            if (currentRoute() !== "payment") record("http_error", "0:" + cat);
+          } catch (_) {}
+          throw err;
+        });
+      };
+    }
+    const XHR = typeof window.XMLHttpRequest === "function" ? window.XMLHttpRequest : null;
+    const origOpen = XHR && XHR.prototype && XHR.prototype.open;
+    const origSend = XHR && XHR.prototype && XHR.prototype.send;
+    if (origOpen && origSend) {
+      XHR.prototype.open = function (method, url) {
+        this.__railCat = netCategory(url);
+        return origOpen.apply(this, arguments);
+      };
+      XHR.prototype.send = function () {
+        try {
+          this.addEventListener("loadend", () => {
+            if (currentRoute() !== "payment" && (this.status >= 400 || this.status === 0)) {
+              record("http_error", (this.status || 0) + ":" + (this.__railCat || "api"));
+            }
+          });
+        } catch (_) {}
+        return origSend.apply(this, arguments);
+      };
+    }
+
     state.stop = () => {
       listeners.forEach(([name,fn]) => window.removeEventListener(name,fn,true));
+      if (origFetch) window.fetch = origFetch;
+      if (origOpen && XHR && XHR.prototype) XHR.prototype.open = origOpen;
+      if (origSend && XHR && XHR.prototype) XHR.prototype.send = origSend;
       delete window.__railExecution;
+      delete window.__railActionReports;
       delete window[key];
     };
   }
@@ -134,6 +209,7 @@
   const report = {route, events: window[key].events.splice(0), fields: [], errors: []};
   report.taps = window[key].taps.splice(0);
   report.execution = window.__railExecution.splice(0,96);
+  report.autoActions = Array.isArray(window.__railActionReports) ? window.__railActionReports.splice(0,64) : [];
   report.details = window[key].details.splice(0);
   report.loadMs = Math.round(window.performance?.getEntriesByType?.("navigation")?.[0]?.loadEventEnd || 0);
   report.controls = [];
@@ -161,15 +237,90 @@
     if (!seen.has(entry)) report.controls.push(entry);
     seen.add(entry);
   }
-  if (route !== "train-search") return report;
   const page = document.body?.innerText || "";
   if (/invalid (from|source) station/i.test(page)) report.errors.push("invalid_from");
   if (/invalid (destination|to) station/i.test(page)) report.errors.push("invalid_to");
   if (/invalid (journey )?date/i.test(page)) report.errors.push("invalid_date");
+  const alertText = Array.from(document.querySelectorAll('[role="alert"], .alert, .toast, [class*="error" i], [class*="snack" i], p-toast, .p-toast-message'))
+    .filter(visible)
+    .map(n => n.innerText || n.textContent || "")
+    .join(" ");
+  if (alertText) {
+    if (/invalid\s+captcha|captcha\s*(?:mismatch|incorrect|expired|failed)/i.test(alertText)) report.errors.push("irctc_invalid_captcha");
+    if (/invalid\s*(?:user|password|credentials)|incorrect\s*password/i.test(alertText)) report.errors.push("irctc_invalid_credentials");
+    if (/session\s*(?:expired|timed?\s*out)|please\s*login\s*again|unauthorized/i.test(alertText)) report.errors.push("irctc_session_expired");
+    if (/no\s*trains?\s*(?:found|available)|no\s*direct\s*trains/i.test(alertText)) report.errors.push("irctc_no_trains");
+    if (/unable\s*to\s*process|server\s*(?:busy|error)|try\s*again\s*later|something\s*went\s*wrong|service\s*unavailable|too\s*many\s*requests/i.test(alertText)) report.errors.push("irctc_server_busy");
+    if (/\b(?:regret|booking\s*not\s*allowed)\b/i.test(alertText)) report.errors.push("irctc_not_available");
+  }
+
+  const hasCaptcha = Boolean(Array.from(document.querySelectorAll(
+    'app-captcha input, input[formcontrolname="captcha"], input#captcha, input[placeholder*="Captcha" i], input[name*="captcha" i], img[src*="captcha" i]'
+  )).find(visible));
   const cfg = window.__tatkalLastConfig || {};
+
+  if (route === "passenger" || route === "booking") {
+    const paxMatch = page.match(/\bpassengers\s*\(\s*(\d+)\s*\)/i);
+    const modalOpen = Boolean(Array.from(document.querySelectorAll('input[placeholder*="Full Name" i], input[placeholder*="Govt" i]')).find(visible));
+    let insState = "missing";
+    const insRadios = Array.from(document.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]'));
+    if (insRadios.length) {
+      const checked = insRadios.find(r => r.checked);
+      const lbl = checked?.closest?.("label")?.textContent || "";
+      insState = !checked ? "unselected" : /yes/i.test(lbl) ? "yes" : "no";
+    } else {
+      const insBtns = Array.from(document.querySelectorAll("button,[role=button],[role=radio],input[type=checkbox]")).filter(visible);
+      const noBtn = insBtns.find(b => /^no(?:,\s*i\s*don'?t\s*want(?:\s*travel\s*insurance)?)?$/i.test((b.innerText || b.textContent || "").replace(/\s+/g," ").trim()));
+      const yesBtn = insBtns.find(b => /^yes(?:,\s*i\s*accept.*)?$/i.test((b.innerText || b.textContent || "").replace(/\s+/g," ").trim()));
+      if (noBtn || yesBtn) {
+        const isSel = b => Boolean(b && (b.checked || b.getAttribute?.("aria-checked")==="true" || b.getAttribute?.("aria-pressed")==="true"));
+        insState = isSel(yesBtn) ? "yes" : isSel(noBtn) ? "no" : "unselected";
+      }
+    }
+    let upiState = "missing";
+    const upiNodes = Array.from(document.querySelectorAll('input[type="radio"],[role="radio"],button,[role="button"],label')).filter(visible);
+    const upiNode = upiNodes.find(n => /^(?:pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/i.test((n.innerText || n.textContent || n.getAttribute?.("aria-label") || "").replace(/\s+/g," ").trim()));
+    if (upiNode) {
+      const sel = Boolean(upiNode.checked || upiNode.getAttribute?.("aria-checked")==="true" || upiNode.getAttribute?.("aria-pressed")==="true" || upiNode.querySelector?.('input[type="radio"]:checked'));
+      upiState = sel ? "selected" : "unselected";
+    }
+    const fareButtons = Array.from(document.querySelectorAll("button,[role=button],a")).filter(b =>
+      /^(?:calculate|check)\s+fare$/i.test((b.innerText || b.textContent || "").replace(/\s+/g," ").trim())
+    );
+    const visFare = fareButtons.find(visible);
+    const fareState = !fareButtons.length ? "missing" : !visFare ? "hidden" : (visFare.disabled || visFare.getAttribute?.("aria-disabled")==="true") ? "disabled" : "enabled";
+    report.pageState = {
+      paxCount: paxMatch ? Math.min(12, Number(paxMatch[1])) : 0,
+      expectedPax: Array.isArray(cfg.passengers) ? Math.min(12, cfg.passengers.length) : 0,
+      insurance: insState,
+      upi: upiState,
+      fare: fareState,
+      modal: modalOpen ? "open" : "closed",
+      captcha: hasCaptcha ? "visible" : "hidden"
+    };
+  }
+
+  if (route !== "train-search") return report;
+
+  const passIn = Array.from(document.querySelectorAll('input[type="password"]')).find(visible);
+  const userIn = Array.from(document.querySelectorAll(
+    'input[autocomplete="username"], app-login input[formcontrolname="userid"], input[formcontrolname="userid"], input[formcontrolname="userId"], input[placeholder*="User" i], input[placeholder*="IRCTC" i]'
+  )).find(visible);
+  const loginOpen = Boolean(passIn || Array.from(document.querySelectorAll('[role=dialog] input[autocomplete=username], app-login input[autocomplete=username]')).find(visible));
+
   const code = s => (String(s || "").match(/(?:^|\s+-\s+)([A-Z]{2,5})\s*$/) || [])[1];
+  const stationShape = text => {
+    const clean = String(text || "").replace(/\s+/g, " ").trim().toUpperCase();
+    if (!clean || /^(SELECT|TYPE TO SEARCH)/i.test(clean)) return "empty";
+    if (/(?:^|\s+-\s+)[A-Z0-9]{2,5}$/.test(clean)) return "code_last";
+    if (/^[A-Z0-9]{2,5}\s*[-–]/.test(clean)) return "code_first";
+    if (/\([A-Z0-9]{2,5}\)/.test(clean)) return "code_paren";
+    if (/\b[A-Z0-9]{2,5}\b/.test(clean)) return "code_embedded";
+    return "text_only";
+  };
   const nodes = Array.from(document.querySelectorAll("label,div,span,button,p")).slice(0,1500);
   const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  const shapes = { From: "missing", To: "missing" };
   for (const [label,value] of [["From",cfg.srcStation],["To",cfg.dstStation],["Date",cfg.journeyDate],["Quota",cfg.quota]]) {
     const field = {label,status:"missing"};
     const labels = nodes.filter(n => n.childElementCount < 3 && n.textContent.trim() === label);
@@ -185,8 +336,9 @@
     const text = node.innerText.trim().slice(label.length).trim();
     field.status = !text || /^(select|type to search)/i.test(text) ? "empty" : "unknown";
     if (label === "From" || label === "To") {
+      shapes[label] = stationShape(text);
       field.expected = code(value);
-      field.actual = code(text);
+      field.actual = code(text) || (String(text).toUpperCase().match(/\b([A-Z]{2,5})\b/) || [])[1];
     } else if (label === "Date") {
       const m = text.match(/^(\d\d?) ([A-Z][a-z]{2}) (\d{4})$/);
       if (m && months.includes(m[2])) field.actual = [m[3],String(months.indexOf(m[2])+1).padStart(2,"0"),m[1].padStart(2,"0")].join("-");
@@ -198,5 +350,14 @@
     if (field.actual && field.expected) field.status = field.actual === field.expected ? "match" : "mismatch";
     report.fields.push(field);
   }
+  report.pageState = {
+    loginOverlay: loginOpen ? "open" : "closed",
+    loginUser: !userIn ? "missing" : userIn.value ? "filled" : "empty",
+    loginPass: !passIn ? "missing" : passIn.value ? "filled" : "empty",
+    captcha: hasCaptcha ? "visible" : "hidden",
+    fromShape: shapes.From,
+    toShape: shapes.To
+  };
   return report;
 })()
+

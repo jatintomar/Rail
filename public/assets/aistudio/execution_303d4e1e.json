@@ -1,0 +1,3513 @@
+[
+  {
+    "sampleMsUtc": 1797520662646,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520662303
+      },
+      {
+        "stage": "observer",
+        "reason": "installed",
+        "timeMs": 1797520662304
+      },
+      {
+        "stage": "run",
+        "reason": "navigation",
+        "timeMs": 1797520662304
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520662304
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520662304
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520662304
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520662306
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520662307
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520662307
+      },
+      {
+        "stage": "queue",
+        "reason": "start",
+        "timeMs": 1797520662307
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520662308
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520662309
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520663164,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520662710
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520662710
+      },
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520663013
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520663013
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520663092
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520663092
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520663093
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520663096
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520663097
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520663098
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520663098
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520663098
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520663098
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520663666,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520663315
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520663315
+      },
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520663616
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520663616
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520664168,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520663917
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520663917
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520664671,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520664219
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520664219
+      },
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520664521
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520664521
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520665174,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520664824
+      },
+      {
+        "stage": "queue",
+        "reason": "render_wait",
+        "timeMs": 1797520664824
+      },
+      {
+        "stage": "from",
+        "reason": "missing",
+        "timeMs": 1797520665127
+      },
+      {
+        "stage": "queue",
+        "reason": "timeout",
+        "timeMs": 1797520665127
+      },
+      {
+        "stage": "queue",
+        "reason": "stop",
+        "timeMs": 1797520665128
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520673075,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520672565
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520672565
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520672565
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520672593
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520672601
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520672601
+      },
+      {
+        "stage": "login",
+        "reason": "waiting",
+        "timeMs": 1797520672601
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520673211,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520672922
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520672922
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520672925
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520672960
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520672960
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520672960
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520673097
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520673098
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520673098
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520673098
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520673099
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520673099
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520673196
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520673196
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520673198
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520673201
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520673201
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520673201
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520673817,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520673776
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520673776
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520673777
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520673777
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520673778
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520673778
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520674212,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520674136
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520674137
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520674138
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520674140
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520674141
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520674141
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520674719,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520674338
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520674339
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520674341
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520674344
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520674344
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520674344
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520676211,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520676083
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520676083
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520676083
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520676085
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520676085
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520676085
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520676719,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520676679
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520676679
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520676681
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520676682
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520676682
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520676682
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520686756,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520686695
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520686695
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520686696
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520686696
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520686696
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520686696
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520692280,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520692185
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520692186
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520692187
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520692189
+      },
+      {
+        "stage": "login",
+        "reason": "dialog",
+        "timeMs": 1797520692189
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520692189
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520692854,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "login",
+        "reason": "resume",
+        "timeMs": 1797520692404
+      },
+      {
+        "stage": "queue",
+        "reason": "start",
+        "timeMs": 1797520692404
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520693342,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "attempt",
+        "timeMs": 1797520692871
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520693269
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520693269
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520693270
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520693276
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520693277
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520693280
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520693280
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520693281
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520693285
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520694343,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520693998
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520693999
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520694000
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520694009
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520694009
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520694012
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520694012
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520694012
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520694015
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520694063
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520694064
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520694064
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520694070
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520694070
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520694074
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520694074
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520694074
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520694077
+      },
+      {
+        "stage": "from",
+        "reason": "picked",
+        "timeMs": 1797520694138
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520694839,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520694458
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520694458
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520694459
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520694464
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520694464
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520694467
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520694467
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520694467
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520694471
+      },
+      {
+        "stage": "from",
+        "reason": "attempt",
+        "timeMs": 1797520694592
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520695339,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520694969
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520694969
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520694969
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520694975
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520694975
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520694978
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520694978
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520694978
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520694982
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520695843,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520695428
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520695428
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520695429
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520695432
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520695432
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520695434
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520695434
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520695434
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520695436
+      },
+      {
+        "stage": "from",
+        "reason": "picked",
+        "timeMs": 1797520695566
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520695801
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520695801
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520695801
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520695805
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520695805
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520695807
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520695807
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520695807
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520695809
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520696343,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520695887
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520695887
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520695887
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520695891
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520695891
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520695894
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520695894
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520695894
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520695897
+      },
+      {
+        "stage": "from",
+        "reason": "attempt",
+        "timeMs": 1797520696026
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520696854,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520696367
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520696368
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520696368
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520696374
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520696374
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520696379
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520696379
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520696379
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520696383
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520696831
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520696831
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520696832
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520696840
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520696841
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520696843
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520696843
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520696843
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520696845
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520697348,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "picked",
+        "timeMs": 1797520696960
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520697281
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520697281
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520697282
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520697293
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520697293
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520697295
+      },
+      {
+        "stage": "queue",
+        "reason": "busy",
+        "timeMs": 1797520697295
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520697295
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520697297
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520697848,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "from",
+        "reason": "limit",
+        "timeMs": 1797520697414
+      },
+      {
+        "stage": "queue",
+        "reason": "stop",
+        "timeMs": 1797520697414
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520699867,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520699399
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520699498
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520700354,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520700132
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520700132
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520700133
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520700145
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520700145
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520700149
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520700149
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520700149
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520700152
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520701371,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520700877
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520700877
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520700877
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520700884
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520700884
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520700888
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520700888
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520700888
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520700893
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701105
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701116
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701235
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701240
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520701867,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701448
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520701453
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520702382,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520701948
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520701948
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520701948
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520701954
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520701954
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520701957
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520701957
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520701957
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520701959
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520702877,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520702452
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520702473
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520702800
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520702800
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520702800
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520702807
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520702807
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520702809
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520702809
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520702809
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520702812
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520703876,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520703487
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520703570
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520704377,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520703924
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520703924
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520703924
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520703931
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520703931
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520703936
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520703936
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520703937
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520703941
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520704878,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520704563
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520705381,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520704918
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520704918
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520704919
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520704929
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520704930
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520704933
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520704933
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520704933
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520704936
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520705874,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520705660
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520706386,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520705989
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520705989
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520705990
+      },
+      {
+        "stage": "login",
+        "reason": "unconfirmed",
+        "timeMs": 1797520705993
+      },
+      {
+        "stage": "run",
+        "reason": "journey",
+        "timeMs": 1797520705993
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520705994
+      },
+      {
+        "stage": "queue",
+        "reason": "user_touch",
+        "timeMs": 1797520705994
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520705995
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520705996
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520708404,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520707928
+      },
+      {
+        "stage": "run",
+        "reason": "navigation",
+        "timeMs": 1797520707928
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520707928
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520707928
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520707935
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520707953
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520707954
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520707969
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520707970
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520707988
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520708076
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520708076
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520708080
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520708093
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520708093
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520708105
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520708106
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520708118
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520708936,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520708733
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520708733
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520708738
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520708752
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520708752
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520708764
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520708765
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520708779
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520709409,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520709223
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520709223
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520709230
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520709248
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520709248
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520709264
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520709264
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520709279
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520710955,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520710875
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520710876
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520710889
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520710909
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520710909
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520710924
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520710924
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520710942
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520712401,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520712005
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520712005
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520712009
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520712023
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520712023
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520712038
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520712038
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520712053
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520713456,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520713377
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520713377
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520713389
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520713408
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520713408
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520713424
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520713425
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520713442
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520715405,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520714999
+      },
+      {
+        "stage": "run",
+        "reason": "navigation",
+        "timeMs": 1797520714999
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520714999
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520714999
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520715001
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520715009
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520715009
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520715012
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520715012
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520715084
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520715100
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520715101
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520715101
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520715105
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520715105
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520715108
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520715108
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520715110
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520715917,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520715405
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520715405
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520715405
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520715408
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520715408
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520715410
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520715410
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520715412
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520715807
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520715807
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520715808
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520715811
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520715811
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520715814
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520715814
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520715816
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520716410,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520716055
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520716055
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520716056
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520716069
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520716070
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520716075
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520716075
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520716078
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520718412,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520718391
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520718391
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520718392
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520718401
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520718401
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520718407
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520718407
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520718409
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520718915,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520718859
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520718859
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520718860
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520718864
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520718864
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520718866
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520718867
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520718868
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520719416,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520719395
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520719395
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520719396
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520719406
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520719406
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520719410
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520719410
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520719412
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520719920,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520719850
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520719850
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520719852
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520719863
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520719863
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520719866
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520719866
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520719868
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520721441,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520721054
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520721054
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520721055
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520721059
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520721059
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520721061
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520721061
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520721062
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520721394
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520721394
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520721395
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520721403
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520721403
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520721406
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520721407
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520721408
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520722426,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520722402
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520722402
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520722402
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520722407
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520722407
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520722410
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520722410
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520722412
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520722922,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "resume",
+        "timeMs": 1797520722454
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520722454
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520722454
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520722455
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520722458
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520722458
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520722460
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520722461
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520722462
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520723929,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520723842
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520723842
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520723844
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520723853
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520723853
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520723857
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520723858
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520723860
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520724422,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520724394
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520724394
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520724395
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520724402
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520724402
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520724404
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520724404
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520724405
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520724933,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "queue",
+        "reason": "resume",
+        "timeMs": 1797520724469
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520724469
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520724469
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520724470
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520724473
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520724473
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520724476
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520724477
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520724478
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520725934,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520725444
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520725444
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520725444
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520725446
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520725446
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520725448
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520725449
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520725449
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520727439,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520727008
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520727008
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520727009
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520727019
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520727019
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520727025
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520727034
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520727035
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520728447,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520728144
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520728144
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520728145
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520728148
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520728148
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520728151
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520728152
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520728154
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520733458,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520733376
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520733376
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520733378
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520733391
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520733391
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520733393
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520733393
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520733394
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520735557,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520735236
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520735236
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520735237
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520735241
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520735242
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520735244
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520735244
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520735246
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520736551,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520736340
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520736340
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520736341
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520736344
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520736344
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520736346
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520736346
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520736347
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520761135,
+    "sessionStart": 1797520662147,
+    "route": "review",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520760831
+      },
+      {
+        "stage": "run",
+        "reason": "navigation",
+        "timeMs": 1797520760831
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520760831
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520760831
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520760831
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520760835
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520760835
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520760837
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520760837
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520760838
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520760872
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520760873
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520760874
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520760877
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520760877
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520760880
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520760880
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520760881
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520762140,
+    "sessionStart": 1797520662147,
+    "route": "review",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520761689
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520761689
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520761690
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520761692
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520761692
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520761694
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520761694
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520761695
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520761950
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520761950
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520761950
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520761953
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520761953
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520761955
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520761955
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520761956
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520766639,
+    "sessionStart": 1797520662147,
+    "route": "review",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520766361
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520766361
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520766362
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520766368
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520766368
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520766370
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520766370
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520766371
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520768186,
+    "sessionStart": 1797520662147,
+    "route": "payment",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520768118
+      },
+      {
+        "stage": "run",
+        "reason": "navigation",
+        "timeMs": 1797520768118
+      },
+      {
+        "stage": "queue",
+        "reason": "cancel",
+        "timeMs": 1797520768118
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520768118
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520768125
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520768127
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520768127
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520768129
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520768129
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520768132
+      },
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520768143
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520768143
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520768144
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520768147
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520768147
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520768148
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520768148
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520768149
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520769166,
+    "sessionStart": 1797520662147,
+    "route": "payment",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520768970
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520768970
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520768970
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520768973
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520768973
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520768974
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520768974
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520768976
+      }
+    ]
+  },
+  {
+    "sampleMsUtc": 1797520769667,
+    "sessionStart": 1797520662147,
+    "route": "payment",
+    "steps": [
+      {
+        "stage": "run",
+        "reason": "start",
+        "timeMs": 1797520769213
+      },
+      {
+        "stage": "popups",
+        "reason": "start",
+        "timeMs": 1797520769213
+      },
+      {
+        "stage": "login",
+        "reason": "check",
+        "timeMs": 1797520769213
+      },
+      {
+        "stage": "login",
+        "reason": "detected",
+        "timeMs": 1797520769216
+      },
+      {
+        "stage": "run",
+        "reason": "other_page",
+        "timeMs": 1797520769216
+      },
+      {
+        "stage": "fields",
+        "reason": "done",
+        "timeMs": 1797520769217
+      },
+      {
+        "stage": "passengers",
+        "reason": "start",
+        "timeMs": 1797520769217
+      },
+      {
+        "stage": "run",
+        "reason": "done",
+        "timeMs": 1797520769218
+      }
+    ]
+  }
+]

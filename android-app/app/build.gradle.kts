@@ -1,7 +1,16 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val diagVersionCodeOverride = (project.findProperty("diagVersionCode") as String?)?.toIntOrNull()
+val diagVersionNameOverride = (project.findProperty("diagVersionName") as String?)?.takeIf { it.isNotBlank() }
+val diagEpochCode = ((System.currentTimeMillis() / 1000L) - 1765000000L).coerceAtLeast(2L).toInt()
+val diagStampName = "1.1-${SimpleDateFormat("yyMMdd.HHmmss", Locale.US).format(Date())}-diagnostic"
 
 android {
     namespace = "com.tatkal.auto"
@@ -31,7 +40,6 @@ android {
         create("diagnostic") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-diagnostic"
             matchingFallbacks += "debug"
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
@@ -56,6 +64,17 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("diagnostic")) { variant ->
+        val resolvedCode = diagVersionCodeOverride ?: diagEpochCode
+        val resolvedName = diagVersionNameOverride ?: diagStampName
+        variant.outputs.forEach { output ->
+            output.versionCode.set(resolvedCode)
+            output.versionName.set(resolvedName)
+        }
     }
 }
 

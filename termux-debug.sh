@@ -36,8 +36,23 @@ if [[ ! -x "$tools/gradle-8.7/bin/gradle" ]]; then
     unzip -qo gradle.zip
 fi
 cd "$root/android-app"
+build_counter_file="$tools/diag-build-number"
+build_num=2
+if [[ -f "$build_counter_file" ]]; then
+    prev_num="$(cat "$build_counter_file" 2>/dev/null || echo 1)"
+    if [[ "$prev_num" =~ ^[0-9]+$ ]]; then
+        build_num=$((prev_num + 1))
+    fi
+fi
+printf '%s\n' "$build_num" > "$build_counter_file"
+diag_code=$(( $(date +%s) - 1765000000 ))
+if (( diag_code < build_num )); then diag_code=$build_num; fi
+diag_version="1.1.${build_num}-$(date +%m%d.%H%M)-diagnostic"
+echo "Building debug APK version: $diag_version (versionCode=$diag_code)"
 "$tools/gradle-8.7/bin/gradle" :app:assembleDiagnostic \
     -Pandroid.aapt2FromMavenOverride="$PREFIX/bin/aapt2" \
+    -PdiagVersionCode="$diag_code" \
+    -PdiagVersionName="$diag_version" \
     --no-daemon --no-configuration-cache --max-workers=2 --stacktrace
 apk=app/build/outputs/apk/diagnostic/app-diagnostic.apk
 test -s "$apk"
@@ -46,5 +61,6 @@ if [[ ! -w "$out" ]]; then
     echo "Downloads unavailable. Run termux-setup-storage to grant access."
     out="$HOME"
 fi
-cp "$apk" "$out/TatkalAuto-debug.apk"
-echo "Signed debug APK saved to $out/TatkalAuto-debug.apk"
+apk_out="$out/TatkalAuto-debug-v${diag_version}.apk"
+cp "$apk" "$apk_out"
+echo "Signed debug APK (v$diag_version) saved to $apk_out"

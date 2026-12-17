@@ -27,14 +27,57 @@
     } catch (_) { /* Logging must never interrupt the form. */ }
   }
 
+  function railTraceOnce(dedupeKey, stage, reason) {
+    try {
+      var seen = globalScope.__railLastTraces || (globalScope.__railLastTraces = {});
+      var val = stage + ":" + reason;
+      if (seen[dedupeKey] === val) return;
+      seen[dedupeKey] = val;
+      railTrace(stage, reason);
+    } catch (_) {}
+  }
+
+  function railReportAction(kind, name) {
+    try {
+      if (!globalScope.location || globalScope.location.origin !== "https://www.irctc.co.in") return;
+      var clean = String(name || "").toLowerCase().replace(/\[[^\]]*\]/g, "").replace(/[^a-z0-9_:-]/g, "_").slice(0, 48);
+      if (!clean) return;
+      var q = globalScope.__railActionReports;
+      if (!Array.isArray(q)) q = globalScope.__railActionReports = [];
+      if (q.length >= 64) q.shift();
+      q.push({ kind: kind, name: clean, at: Date.now() });
+    } catch (_) {}
+  }
+
+  function flushReportToDiagnostics(report) {
+    try {
+      if (!report || (!report.filledFields.length && !report.clickedActions.length && !report.skippedKeys.length)) return;
+      var sig = JSON.stringify([report.filledFields, report.clickedActions, report.skippedKeys]);
+      if (globalScope.__railLastReportSig === sig && !report.filledFields.length && !report.clickedActions.length) return;
+      globalScope.__railLastReportSig = sig;
+      report.filledFields.forEach(function (k) { railReportAction("filled", k); });
+      report.clickedActions.forEach(function (k) { railReportAction("clicked", k); });
+      if (!report.filledFields.length && !report.clickedActions.length) {
+        report.skippedKeys.slice(0, 12).forEach(function (k) { railReportAction("skipped", k); });
+      }
+    } catch (_) {}
+  }
+
   var FALLBACK_SELECTORS = {
     login_user: [
       'app-login input[formcontrolname="userid"]',
+      'app-login input[autocomplete="username"]',
+      '[role="dialog"] input[autocomplete="username"]',
+      'input[autocomplete="username"]',
       'input[formcontrolname="userid"]',
       'input[formcontrolname="userId"]',
+      'input[formcontrolname="username"]',
+      'input[name="username"]',
       'input[placeholder*="User Name" i]',
       'input[placeholder*="User ID" i]',
       'input[placeholder*="Username" i]',
+      'input[placeholder*="IRCTC" i]',
+      'input[placeholder*="Email" i]',
       'input[placeholder*="Mobile" i]',
       'input[name="userid"]',
       'input[name="userId"]',
@@ -474,6 +517,7 @@
         el.getAttribute("name") || "",
         el.getAttribute("id") || "",
         el.getAttribute("formcontrolname") || "",
+        el.getAttribute("autocomplete") || "",
         getFieldLabelText(el, scope)
       ].join(" ");
       if (regex.test(sig)) {
@@ -1050,17 +1094,23 @@
 
   function stationMatches(card, code) {
     if (!card || !/^[A-Z0-9]{2,5}$/.test(code)) return false;
-    var text = (card.innerText || card.textContent || "").trim().toUpperCase();
-    return new RegExp("(?:^|[\\s(–-])" + code + "\\)?$").test(text);
+    var text = (card.innerText || card.textContent || "").replace(/\s+/g, " ").trim().toUpperCase();
+    text = text.replace(/^(?:FROM|TO|BOARDING(?:\s+STATION)?)\s*[:*\-–]?\s*/, "").trim();
+    if (!text || /\b(SELECT|TYPE TO SEARCH)\b/.test(text)) return false;
+    return new RegExp("(?:^|[\\s(–\\-,])" + code + "(?:[)\\s,–\\-]|$)").test(text);
   }
 
   function dateMatches(card, iso) {
     if (!card || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
     var parts = iso.split("-");
     var m = Number(parts[1]) - 1;
-    var text = (card.innerText || card.textContent || "").trim();
-    return new RegExp("\\b0?" + Number(parts[2]) + "\\s+(?:" + MONTH_NAMES_FULL[m] +
-      "|" + MONTH_NAMES_SHORT[m] + ")\\s+" + parts[0] + "\\b", "i").test(text);
+    var d = Number(parts[2]);
+    var text = (card.innerText || card.textContent || "").replace(/\s+/g, " ").trim();
+    var monthWord = "(?:" + MONTH_NAMES_FULL[m] + "|" + MONTH_NAMES_SHORT[m] + ")";
+    if (new RegExp("\\b0?" + d + "\\s+" + monthWord + "(?:\\s*,\\s*|\\s+)" + parts[0] + "\\b", "i").test(text)) return true;
+    if (new RegExp("\\b" + iso + "\\b").test(text)) return true;
+    if (new RegExp("\\b0?" + d + "[/-]0?" + Number(parts[1]) + "[/-]" + parts[0] + "\\b").test(text)) return true;
+    return false;
   }
 
   function journeyDateCard(scope) {
@@ -1216,7 +1266,7 @@
       var days = rawCells.filter(function (cell) {
         if (!isVisible(cell) || cell.closest('[aria-disabled=true], [disabled], .p-datepicker-other-month') ||
             /outside|other-month|disabled|opacity-|pointer-events-none|cursor-not-allowed|line-through/i.test(cell.className || "")) return false;
-        var button = cell.querySelector("button") || cell;
+        var button = cell.querySelector("button, a") || cell;
         if (button.disabled || button.getAttribute("aria-disabled") === "true") return false;
         var stamp = button.getAttribute("data-date") || cell.getAttribute("data-date") || "";
         var label = button.getAttribute("aria-label") || cell.getAttribute("aria-label") || "";
@@ -1228,7 +1278,7 @@
         return rightMonth && String(cell.textContent || "").trim() === String(dayNum);
       });
       if (days.length === 1) {
-        (days[0].querySelector("button") || days[0]).click();
+        (days[0].querySelector("button, a") || days[0]).click();
         report.clickedActions.push("beta_date:" + rawJourneyDate);
         return scheduleStationTimer(function () {
           onDone(dateMatches(journeyDateCard(scope), rawJourneyDate));
@@ -1504,7 +1554,7 @@
   }
 
   function maybeTriggerOnLoadSearch(scope, config, selectors) {
-    if (!config || config.availabilityMode !== "ON_LOAD") return railTrace("search","mode");
+    if (!config || config.availabilityMode === "MANUAL") return railTrace("search","mode");
     if (globalScope.__tatkalManualPaused) return;
     var path = (globalScope.location && globalScope.location.pathname) || "";
     if (!/train-search/i.test(path)) return;
@@ -1758,34 +1808,71 @@
     return null;
   }
 
-  function findVisibleLoginButton(scope, userInput, allowDisabled) {
-    var container = (userInput && userInput.closest && userInput.closest("form, [role='dialog'], app-login, .cdk-overlay-pane, section")) || scope;
-    var btns = container.querySelectorAll("button, input[type='submit']");
+  function loginContainerFor(scope, userInput, passInput) {
+    var anchor = (passInput && isVisible(passInput) && passInput) || (userInput && isVisible(userInput) && userInput) || passInput || userInput;
+    return (anchor && anchor.closest && anchor.closest("[role='dialog'], .cdk-overlay-pane, app-login, form, section")) || scope;
+  }
+
+  function findVisibleLoginButton(scope, anchorInput, allowDisabled) {
+    var dialogContainer = anchorInput && anchorInput.closest && anchorInput.closest("form, [role='dialog'], app-login, .cdk-overlay-pane");
+    var container = dialogContainer || (anchorInput && anchorInput.closest && anchorInput.closest("section")) || scope;
+    var btns = container.querySelectorAll("button, input[type='submit'], [role='button']");
     for (var i = 0; i < btns.length; i++) {
       var btn = btns[i];
       if (!isVisible(btn)) continue;
-      if (!allowDisabled && btn.disabled) continue;
+      if (!allowDisabled && (btn.disabled || btn.getAttribute("aria-disabled") === "true")) continue;
       var txt = (btn.textContent || btn.value || "").replace(/\s+/g, " ").trim().toLowerCase();
       if (!txt) continue;
-      if (/otp|forgot|register|sign\s*up|cancel|close|resend/.test(txt)) continue;
+      if (/otp|forgot|register|sign\s*up|cancel|close|resend|google|show|hide/.test(txt)) continue;
       if (/^(sign\s*in|log\s*in|login|submit|continue|proceed|verify\s*&\s*login)$/.test(txt)) {
         return btn;
       }
     }
+    if (dialogContainer) return null;
     return resolveField(scope, null, "login_submit");
+  }
+
+  function resolveBetaLoginInputs(scope, selectors) {
+    var passInput = resolveField(scope, selectors, "login_pass");
+    var userInput = resolveField(scope, selectors, "login_user");
+    if ((!userInput || !isVisible(userInput)) && passInput && isVisible(passInput)) {
+      var root = loginContainerFor(scope, null, passInput);
+      var candidates = root.querySelectorAll("input");
+      for (var i = 0; i < candidates.length; i++) {
+        var inp = candidates[i];
+        if (inp === passInput || !isVisible(inp)) continue;
+        var type = (inp.getAttribute("type") || "text").toLowerCase();
+        if (type === "password" || type === "hidden" || type === "checkbox" || type === "radio" || type === "submit" || type === "button") continue;
+        if (/captcha|otp/i.test(fieldIdentity(inp))) continue;
+        userInput = inp;
+        break;
+      }
+    }
+    return { userInput: userInput, passInput: passInput };
   }
 
   function attemptBetaLoginSubmit(scope, userInput, passInput, report, attemptDelayMs) {
     setTimeout(function () {
       if (globalScope.__tatkalManualPaused) return;
-      if (hasVisibleCaptchaOnPage(scope)) return;
+      var loginRoot = loginContainerFor(scope, userInput, passInput);
+      if (hasVisibleCaptchaOnPage(loginRoot)) {
+        railTraceOnce("login_captcha", "captcha", "visible");
+        return;
+      }
       if (!userInput.value || !passInput.value) return;
 
-      var loginBtn = findVisibleLoginButton(scope, userInput, false);
-      if (loginBtn && !loginBtn.getAttribute("data-tatkal-login-submitted")) {
+      var loginBtn = findVisibleLoginButton(scope, passInput || userInput, false);
+      if (!loginBtn) {
+        var anyBtn = findVisibleLoginButton(scope, passInput || userInput, true);
+        railTraceOnce("login_submit", "login", anyBtn ? "disabled" : "no_button");
+        return;
+      }
+      if (!loginBtn.getAttribute("data-tatkal-login-submitted")) {
         loginBtn.setAttribute("data-tatkal-login-submitted", "true");
         loginBtn.click();
         report.clickedActions.push("auto_submit_beta_login");
+        railReportAction("clicked", "auto_submit_beta_login");
+        railTrace("login", "clicked");
       }
     }, attemptDelayMs);
   }
@@ -1834,8 +1921,9 @@
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
     if (config.loginManually || !config.username || !config.password) return railTrace("login","skipped");
 
-    var userInput = resolveField(scope, selectors, "login_user");
-    var passInput = resolveField(scope, selectors, "login_pass");
+    var loginInputs = resolveBetaLoginInputs(scope, selectors);
+    var userInput = loginInputs.userInput;
+    var passInput = loginInputs.passInput;
 
     // If a login form is actually visible on screen, fill credentials cleanly
     if (userInput && passInput && isVisible(userInput) && isVisible(passInput)) {
@@ -1853,8 +1941,10 @@
         filledCreds = true;
       }
 
-      var visibleCaptcha = hasVisibleCaptchaOnPage(scope);
+      var loginRoot = loginContainerFor(scope, userInput, passInput);
+      var visibleCaptcha = hasVisibleCaptchaOnPage(loginRoot);
       if (visibleCaptcha) {
+        railTraceOnce("login_captcha", "captcha", "visible");
         if (
           visibleCaptcha.tagName &&
           visibleCaptcha.tagName.toLowerCase() === "input" &&
@@ -1865,16 +1955,22 @@
         }
         return;
       }
+      railTraceOnce("login_captcha", "captcha", "hidden");
 
       if (userInput.value && passInput.value) {
-        var immediateBtn = findVisibleLoginButton(scope, userInput, false);
+        var immediateBtn = findVisibleLoginButton(scope, passInput || userInput, false);
         if (immediateBtn && immediateBtn.getAttribute("data-tatkal-login-submitted")) {
           return;
         }
-        attemptBetaLoginSubmit(scope, userInput, passInput, report, filledCreds ? 380 : 180);
-        attemptBetaLoginSubmit(scope, userInput, passInput, report, 820);
+        attemptBetaLoginSubmit(scope, userInput, passInput, report, filledCreds ? 260 : 120);
+        attemptBetaLoginSubmit(scope, userInput, passInput, report, 680);
       }
       return;
+    }
+
+    if (loginOverlay(scope)) {
+      if (!userInput || !isVisible(userInput)) railTraceOnce("login_inputs", "login", "user_missing");
+      else if (!passInput || !isVisible(passInput)) railTraceOnce("login_inputs", "login", "pass_missing");
     }
 
     // Do NOT click profile icon if user is already logged in OR already on train-list / booking steps!
@@ -2073,6 +2169,7 @@
 
     var matches = [];
     var classCode = /\b(?:SL|[123]A|3E|2S|CC|EC|EA)\b/g;
+    var bookConfirmedRegex = /\b(?:AVAILABLE|AVL)\s*[-:]?\s*0*[1-9]\d*\b/;
     buttons.forEach(function (btn) {
       if (!/^book(\s*now)?$/i.test(label(btn))) return;
       var panel = trainPanel(btn);
@@ -2083,12 +2180,33 @@
         var codes = text.match(classCode) || [];
         if (!codes.length) continue;
         if (codes.every(function (code) { return code === cls; }) &&
-            (!config.bookOnlyConfirm || /\b(?:AVAILABLE|AVL)\s*[-:]?\s*[1-9]\d*\b/.test(text))) {
+            (!config.bookOnlyConfirm || bookConfirmedRegex.test(text))) {
           matches.push(btn);
         }
         break;
       }
     });
+    if (!matches.length) {
+      buttons.forEach(function (btn) {
+        if (!/^book(\s*now)?$/i.test(label(btn))) return;
+        var panel = trainPanel(btn);
+        if (!panel) return;
+        var activeTabs = Array.from(panel.querySelectorAll('button,[role="button"],a')).filter(function (chip) {
+          var code = extractBetaClassCode(label(chip));
+          if (!code) return false;
+          var clsName = typeof chip.className === "string" ? chip.className : "";
+          return chip.getAttribute("aria-selected") === "true" || chip.getAttribute("aria-pressed") === "true" ||
+            /\b(active|selected)\b/i.test(clsName);
+        }).map(function (chip) { return extractBetaClassCode(label(chip)); });
+        if (!activeTabs.length || activeTabs.some(function (c) { return c !== cls; })) return;
+        var boxText = ((btn.parentElement && btn.parentElement.innerText) || panel.innerText || "").toUpperCase();
+        var boxCodes = ((btn.parentElement && btn.parentElement.innerText) || "").toUpperCase().match(classCode) || [];
+        if ((!boxCodes.length || boxCodes.every(function (c) { return c === cls; })) &&
+            (!config.bookOnlyConfirm || bookConfirmedRegex.test(boxText))) {
+          matches.push(btn);
+        }
+      });
+    }
     if (matches.length === 1 && globalScope.__railClass !== key) {
       railTrace("class","match");
       railTrace("class","click_attempt");
@@ -2099,16 +2217,28 @@
     }
     if (matches.length > 1) railTrace("class","ambiguous");
 
-    var availability = buttons.filter(function (btn) {
+    var panelAvailability = buttons.filter(function (btn) {
       return /^(check|get|refresh)\s+availability$/i.test(label(btn)) && trainPanel(btn);
     });
+    var scopedAvailability = panelAvailability.filter(function (btn) {
+      var panel = trainPanel(btn);
+      if (!panel) return false;
+      for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
+        if (tile.querySelectorAll("button").length > 5) break;
+        var codes = ((tile.innerText || "").toUpperCase().match(classCode)) || [];
+        if (!codes.length) continue;
+        return codes.every(function (code) { return code === cls; });
+      }
+      return false;
+    });
+    var availability = scopedAvailability.length ? scopedAvailability : panelAvailability;
     railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
     if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
       globalScope.__railAvailability = key;
       railTrace("availability","click_attempt");
       availability[0].click();
       report.clickedActions.push("check_availability:" + train);
-      [750, 1550].forEach(function (delay) {
+      [750, 1550, 2350].forEach(function (delay) {
         setTimeout(function () {
           if (!globalScope.__tatkalManualPaused && globalScope.location.href === href && betaPage("train-list")) {
             selectListedClass(scope, config, report);
@@ -2496,41 +2626,208 @@
     return true;
   }
 
+  function isControlSelected(el) {
+    if (!el) return false;
+    if (el.checked === true) return true;
+    if (el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-pressed") === "true" || el.getAttribute("aria-selected") === "true") return true;
+    var nestedInput = el.querySelector && el.querySelector('input[type="radio"], input[type="checkbox"]');
+    if (nestedInput && nestedInput.checked === true) return true;
+    if (el.tagName && el.tagName.toLowerCase() === "label" && el.htmlFor) {
+      var target = (el.ownerDocument || document).getElementById(el.htmlFor);
+      if (target && target.checked === true) return true;
+    }
+    return false;
+  }
+
   function applyPassengerExtras(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
 
     var psgnSection = scope.querySelector("app-passenger-input") || scope;
     if (isUserLockedNode(psgnSection)) return;
 
+    // Always keep Travel Insurance UNSELECTED / NO
+    var insHandled = false;
     var insRadios = psgnSection.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]');
     for (var i = 0; i < insRadios.length; i++) {
       var r = insRadios[i];
       if (isUserLockedNode(r)) continue;
       var lbl = r.closest("label");
       var lblText = lbl ? (lbl.textContent || "").toLowerCase() : "";
-      if (/yes/i.test(lblText) && !r.checked) {
-        r.click();
-        report.clickedActions.push("travel_insurance_yes");
+      if (/\bno\b|don'?t\s*want/i.test(lblText) && !/yes/i.test(lblText)) {
+        insHandled = true;
+        if (!r.checked && !r.getAttribute("data-rail-ins-done")) {
+          r.setAttribute("data-rail-ins-done", "true");
+          r.click();
+          report.clickedActions.push("travel_insurance_no");
+          railTraceOnce("insurance_state", "insurance", "selected_no");
+        } else {
+          railTraceOnce("insurance_state", "insurance", "already_selected");
+        }
         break;
       }
     }
 
-    var payModeTarget = (config.upiApp || config.paymentMode || "UPI").toUpperCase();
-    var wantUpi = payModeTarget.indexOf("UPI") !== -1 || payModeTarget === "GPAY" || payModeTarget === "PHONEPE" || payModeTarget === "PAYTM";
-    if (wantUpi) {
-      var payRadios = psgnSection.querySelectorAll('input[type="radio"][name="paymentType"]');
-      for (var p = 0; p < payRadios.length; p++) {
-        var pr = payRadios[p];
-        if (isUserLockedNode(pr)) continue;
-        var pLbl = pr.closest("label");
-        var pText = pLbl ? (pLbl.textContent || "").toLowerCase() : "";
-        if ((pText.indexOf("bhim") !== -1 || pText.indexOf("upi") !== -1) && !pr.checked) {
-          pr.click();
-          report.clickedActions.push("passenger_payment_type_upi");
+    if (!insHandled) {
+      var insBoxes = psgnSection.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="switch"]');
+      for (var ib = 0; ib < insBoxes.length; ib++) {
+        var box = insBoxes[ib];
+        if (isUserLockedNode(box) || !isVisible(box)) continue;
+        var boxWrap = (box.closest && box.closest("label, div, section")) || box;
+        var boxText = (boxWrap.innerText || boxWrap.textContent || fieldIdentity(box)).replace(/\s+/g, " ").trim();
+        if (boxText.length < 220 && /travel\s*insurance/i.test(boxText)) {
+          insHandled = true;
+          var checkedNow = box.type === "checkbox" ? box.checked : box.getAttribute("aria-checked") === "true";
+          if (checkedNow && !box.getAttribute("data-rail-ins-done")) {
+            box.setAttribute("data-rail-ins-done", "true");
+            setCheckboxValue(box, false);
+            report.clickedActions.push("travel_insurance_unselected");
+            railTraceOnce("insurance_state", "insurance", "unselected");
+          } else {
+            railTraceOnce("insurance_state", "insurance", "already_selected");
+          }
           break;
         }
       }
     }
+
+    if (!insHandled) {
+      var insBlocks = psgnSection.querySelectorAll("div, section, fieldset");
+      for (var s = 0; s < insBlocks.length; s++) {
+        var blk = insBlocks[s];
+        if (!isVisible(blk)) continue;
+        var bTxt = (blk.innerText || blk.textContent || "").replace(/\s+/g, " ").trim();
+        if (!bTxt || bTxt.length > 260 || !/travel\s*insurance/i.test(bTxt)) continue;
+        if (/\bfare\b|\bpassenger\s*\(/i.test(bTxt)) continue;
+        var noOpts = blk.querySelectorAll('button, [role="button"], [role="radio"], label, input[type="radio"]');
+        for (var o = 0; o < noOpts.length; o++) {
+          var opt = noOpts[o];
+          if (isUserLockedNode(opt) || !isVisible(opt)) continue;
+          var oTxt = (opt.innerText || opt.textContent || opt.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (/^(no|no,\s*i\s*don'?t\s*want(\s*travel\s*insurance)?)$/.test(oTxt)) {
+            if (!isControlSelected(opt) && !opt.getAttribute("data-rail-ins-done")) {
+              opt.setAttribute("data-rail-ins-done", "true");
+              opt.click();
+              report.clickedActions.push("travel_insurance_no");
+              railTraceOnce("insurance_state", "insurance", "selected_no");
+            } else {
+              railTraceOnce("insurance_state", "insurance", "already_selected");
+            }
+            insHandled = true;
+            break;
+          }
+        }
+        if (insHandled) break;
+      }
+    }
+
+    // Always auto-select BHIM/UPI on passenger/booking page
+    var paySelected = false;
+    var payRadios = psgnSection.querySelectorAll('input[type="radio"][name="paymentType"]');
+    for (var p = 0; p < payRadios.length; p++) {
+      var pr = payRadios[p];
+      if (isUserLockedNode(pr)) continue;
+      var pLbl = pr.closest("label");
+      var pText = pLbl ? (pLbl.textContent || "").toLowerCase() : "";
+      if (pText.indexOf("bhim") !== -1 || pText.indexOf("upi") !== -1) {
+        paySelected = true;
+        if (!pr.checked && !pr.getAttribute("data-rail-upi-done")) {
+          pr.setAttribute("data-rail-upi-done", "true");
+          pr.click();
+          report.clickedActions.push("passenger_payment_type_upi");
+          railTraceOnce("upi_state", "upi", "clicked");
+        } else {
+          railTraceOnce("upi_state", "upi", "already_selected");
+        }
+        break;
+      }
+    }
+
+    if (!paySelected) {
+      var betaPayNodes = psgnSection.querySelectorAll('input[type="radio"], [role="radio"], button, [role="button"], label, div[tabindex], div.cursor-pointer');
+      for (var bp = 0; bp < betaPayNodes.length; bp++) {
+        var node = betaPayNodes[bp];
+        if (isUserLockedNode(node) || !isVisible(node)) continue;
+        if (node.closest && node.closest("[role='dialog'], app-login")) continue;
+        var nTxt = "";
+        if (node.tagName && node.tagName.toLowerCase() === "input") {
+          var wrap = node.closest && node.closest("label, div, li");
+          if (wrap && wrap.querySelectorAll('input[type="radio"]').length === 1) {
+            nTxt = wrap.innerText || wrap.textContent || "";
+          } else {
+            nTxt = node.getAttribute("aria-label") || "";
+          }
+        } else {
+          nTxt = node.innerText || node.textContent || node.getAttribute("aria-label") || "";
+        }
+        nTxt = nTxt.replace(/\s+/g, " ").trim().toLowerCase();
+        if (!nTxt || nTxt.length > 110) continue;
+        if (/^(pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/.test(nTxt) || /pay\s+through\s+bhim\s*\/?\s*upi/.test(nTxt)) {
+          paySelected = true;
+          if (!isControlSelected(node) && !node.getAttribute("data-rail-upi-done")) {
+            node.setAttribute("data-rail-upi-done", "true");
+            node.click();
+            report.clickedActions.push("passenger_payment_type_upi");
+            railTraceOnce("upi_state", "upi", "clicked");
+          } else {
+            railTraceOnce("upi_state", "upi", "already_selected");
+          }
+          break;
+        }
+      }
+    }
+
+    // Auto-click Calculate Fare / Check Fare after passengers + extras are ready
+    var allFareBtns = Array.from(psgnSection.querySelectorAll('button, [role="button"], a')).filter(function (b) {
+      if (!isVisible(b) || (b.closest && b.closest("[role='dialog'], app-login, header, nav"))) return false;
+      var txt = (b.innerText || b.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      return /^(calculate|check)\s+fare$/.test(txt);
+    });
+    if (!allFareBtns.length) return;
+
+    var passengers = Array.isArray(config.passengers) ? config.passengers : [];
+    var pageText = (scope.body || scope).innerText || "";
+    var modalInput = queryFirst(scope, 'input[placeholder*="Full Name" i], input[placeholder*="Govt" i]', []);
+    if (modalInput && isVisible(modalInput)) {
+      railTraceOnce("fare_gate", "fare", "modal_open");
+      return;
+    }
+    if (hasVisibleCaptchaOnPage(scope)) {
+      railTraceOnce("fare_gate", "fare", "captcha");
+      return;
+    }
+
+    var summaryMatch = pageText.match(/\bpassengers\s*\(\s*(\d+)\s*\)/i);
+    var paxSatisfied = passengers.length === 0 ||
+      (summaryMatch && Number(summaryMatch[1]) >= passengers.length) ||
+      (globalScope.__tatkalBetaPaxIndex || 0) >= passengers.length ||
+      resolveAllFields(scope, null, "psgn_name").length >= passengers.length;
+    if (!paxSatisfied) {
+      railTraceOnce("fare_gate", "fare", "pax_incomplete");
+      return;
+    }
+
+    var enabledFareBtn = allFareBtns.find(function (b) {
+      return !b.disabled && b.getAttribute("aria-disabled") !== "true" && !isUserLockedNode(b);
+    });
+    if (!enabledFareBtn) {
+      railTraceOnce("fare_gate", "fare", "disabled");
+      return;
+    }
+
+    var fareHref = globalScope.location.href;
+    var fareKey = [fareHref, globalScope.__railConfigKey || "", summaryMatch ? summaryMatch[1] : passengers.length].join("|");
+    if (globalScope.__railFareClickedKey === fareKey) return;
+    globalScope.__railFareClickedKey = fareKey;
+    railTraceOnce("fare_gate", "fare", "scheduled");
+    setTimeout(function () {
+      if (!globalScope.__tatkalManualPaused && globalScope.location.href === fareHref &&
+          isVisible(enabledFareBtn) && !enabledFareBtn.disabled && enabledFareBtn.getAttribute("aria-disabled") !== "true") {
+        enabledFareBtn.click();
+        report.clickedActions.push("calculate_fare");
+        railReportAction("clicked", "calculate_fare");
+        railTrace("fare", "clicked");
+      }
+    }, 220);
   }
 
   function applyPaymentSelection(scope, config, report) {
@@ -2781,6 +3078,9 @@
         globalScope.__tatkalLastHref = globalScope.location.href;
         globalScope.__tatkalBetaPaxIndex = 0;
         globalScope.__railPassengerFlow = null;
+        globalScope.__railFareClickedKey = null;
+        globalScope.__railLastTraces = null;
+        globalScope.__railLastReportSig = null;
       }
     }
 
@@ -2813,6 +3113,7 @@
       cancelPendingStationQueue();
       globalScope.__railJourney = null;
       resumeAfterDialog(scope);
+      flushReportToDiagnostics(report);
       return report;
     }
     railTrace("run",journeyPage ? "journey" : "other_page");
@@ -2901,6 +3202,7 @@
       maybeTriggerOnLoadSearch(scope, config, selectors);
     }
 
+    flushReportToDiagnostics(report);
     railTrace("run","done");
     return report;
   }
@@ -2914,9 +3216,9 @@
     for (var i = 0; i < buttons.length; i++) {
       var b = buttons[i];
       if (!isVisible(b) || b.disabled) continue;
-      if (b.closest && b.closest("app-login, [role='dialog'], .cdk-overlay-pane")) continue;
+      if (b.closest && b.closest("header, nav, app-header, app-login, [role='dialog'], .cdk-overlay-pane")) continue;
       var text = (b.textContent || b.value || "").replace(/\s+/g, " ").trim().toLowerCase();
-      if (/search\s*trains|get\s*availability|find\s*trains|check\s*availability/.test(text)) {
+      if (/search\s*trains|get\s*availability|find\s*trains|check\s*availability|^search$/.test(text)) {
         b.click();
         return true;
       }

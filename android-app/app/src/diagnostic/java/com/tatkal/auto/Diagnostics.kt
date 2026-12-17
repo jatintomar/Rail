@@ -31,14 +31,18 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
     private var sessionStart = System.currentTimeMillis()
     private var previous: JSONObject? = null
     private val seat = "SL|[123]A|3E|2S|CC|EC|EA"
-    private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|quota|passenger|other)"
+    private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|quota|passenger|insurance|upi|captcha|other)"
     private val controlState = Regex("$control:(visible|hidden|disabled|selected)")
+    private val netCat = "(?:auth|search|train|availability|fare|booking|payment|captcha|api)"
     private val safeDetail = Regex("$control|img|link|script|video|audio|unknown|" +
+        "(?:[45][0-9]{2}|0):$netCat|" +
         "(?:not_callable|property_access|undefined_symbol|syntax|unknown):(?:site|autofill|external|unknown):[0-9]{1,8}:[0-9]{1,8}")
     private val allowed = setOf("trusted_click","trusted_change","trusted_input",
         "synthetic_click","synthetic_change","synthetic_input","type_error","js_error",
-        "promise_error","resource_error","invalid_from","invalid_to","invalid_date")
-    private val routes = setOf("train-search","train-list","passenger","review","payment","other")
+        "promise_error","resource_error","http_error","invalid_from","invalid_to","invalid_date",
+        "irctc_invalid_captcha","irctc_invalid_credentials","irctc_session_expired",
+        "irctc_no_trains","irctc_not_available","irctc_server_busy")
+    private val routes = setOf("train-search","train-list","passenger","booking","review","payment","other")
 
     override fun onCreate() {
         super.onCreate()
@@ -74,14 +78,32 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
 
     // Revalidate page-provided data before writing anything to disk.
     private val stages = setOf("run","popups","login","fields","queue","from","to","date",
-        "search","availability","class","train","passengers","timer","observer","page")
+        "search","availability","class","train","passengers","timer","observer","page",
+        "insurance","upi","fare","captcha","booking")
     private val reasons = setOf("start","done","exception","cancel","waiting","timeout","resume",
         "busy","user_touch","pending_search","stop","render_wait","paused","stale","no_code",
         "missing","match","limit","locked","attempt","picked","not_picked","unconfirmed",
         "fields_match","check","detected","dialog","action","journey","other_page","mode",
         "not_ready","scheduled","clicked","skipped","ambiguous","click_attempt","navigation",
-        "profile_change","installed","invalid_config","already_done","no_grid","no_day","manual")
+        "profile_change","installed","invalid_config","already_done","no_grid","no_day","manual",
+        "disabled","enabled","visible","hidden","already_selected","unselected","selected_no",
+        "selected_yes","no_modal","modal_open","pax_incomplete","pax_ready","code_first","code_last",
+        "no_button","user_missing","pass_missing","confirm_only","captcha")
     private val framePattern = Regex("(?:site:|external:|autofill:)?[0-9]{1,7}:[0-9]{1,7}")
+    private val actionKindSet = setOf("filled","clicked","skipped")
+    private val actionNameRegex = Regex("[a-z0-9_:-]{1,48}")
+    private val pageStateAllowed = mapOf(
+        "loginOverlay" to setOf("open","closed"),
+        "loginUser" to setOf("filled","empty","missing"),
+        "loginPass" to setOf("filled","empty","missing"),
+        "captcha" to setOf("visible","hidden"),
+        "fromShape" to setOf("missing","empty","code_last","code_first","code_paren","code_embedded","text_only"),
+        "toShape" to setOf("missing","empty","code_last","code_first","code_paren","code_embedded","text_only"),
+        "insurance" to setOf("no","yes","unselected","missing"),
+        "upi" to setOf("selected","unselected","missing"),
+        "fare" to setOf("enabled","disabled","hidden","missing"),
+        "modal" to setOf("open","closed")
+    )
 
     private fun executionLog(input: JSONArray?): JSONArray {
         val result = JSONArray()
@@ -141,6 +163,36 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             if (inventoryKey.matches(key)) result.put(key,item.optInt("count").coerceIn(1,1000))
         }
         return result
+    }
+
+    private fun cleanAutoActions(input: JSONArray?): JSONArray {
+        val result = JSONArray()
+        if (input == null) return result
+        val now = System.currentTimeMillis()
+        for (i in 0 until minOf(64, input.length())) {
+            val item = input.optJSONObject(i) ?: continue
+            val kind = item.optString("kind")
+            val name = item.optString("name")
+            val at = item.optLong("at")
+            if (kind !in actionKindSet || !actionNameRegex.matches(name)) continue
+            val obj = JSONObject().put("kind", kind).put("name", name)
+            if (at in (now - 120000L)..(now + 1000L)) obj.put("timeMs", at)
+            result.put(obj)
+        }
+        return result
+    }
+
+    private fun cleanPageState(input: JSONObject?): JSONObject? {
+        if (input == null || input.length() == 0) return null
+        val out = JSONObject()
+        for ((k, validSet) in pageStateAllowed) {
+            val v = input.optString(k)
+            if (v in validSet) out.put(k, v)
+        }
+        for (cntKey in listOf("paxCount", "expectedPax")) {
+            if (input.has(cntKey)) out.put(cntKey, input.optInt(cntKey, 0).coerceIn(0, 12))
+        }
+        return if (out.length() > 0) out else null
     }
 
     private fun tapTimeline(data: List<JSONObject>): List<JSONObject> {
@@ -225,18 +277,23 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             }
             val taps = cleanTaps(obj.optJSONArray("taps"))
             val inventory = cleanInventory(obj.optJSONArray("inventory"))
+            val autoActions = cleanAutoActions(obj.optJSONArray("autoActions"))
+            val pageState = if (route == "payment") null else cleanPageState(obj.optJSONObject("pageState"))
             ui.put("inventory",inventory)
+            if (pageState != null) ui.put("pageState", pageState)
             val state = "$ui|$errors"
             val execution = executionLog(obj.optJSONArray("execution"))
             val exception = (0 until execution.length()).any { execution.getJSONObject(it).optString("reason") == "exception" }
             val failed = exception || errors.isNotEmpty() || events.any { it.endsWith("_error") }
             val incident = exception || events.any { it.endsWith("_error") } || (failed && state != lastState)
-            val snapshot = taps.length() > 0 || afterTap || manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
-            if (snapshot || events.isNotEmpty() || execution.length() > 0) {
+            val snapshot = taps.length() > 0 || autoActions.length() > 0 || afterTap || manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
+            if (snapshot || events.isNotEmpty() || execution.length() > 0 || autoActions.length() > 0) {
                 val row = JSONObject().put("route",route).put("actions",JSONArray(events))
                     .put("trace",trace).put("execution",execution).put("controls",controls).put("expectedClass",expectedClass)
                     .put("documentLoadMs",obj.optLong("loadMs").coerceIn(0L,3600000L))
                     .put("errors",JSONArray(errors)).put("sampleMs",SystemClock.elapsedRealtime()-start)
+                if (autoActions.length() > 0) row.put("autoActions", autoActions)
+                if (pageState != null) row.put("pageState", pageState)
                 if (incident || taps.length() > 0) row.put("before",previous)
                 if (taps.length() > 0) row.put("taps",taps)
                 if (followUp) row.put("afterError",true)
@@ -262,6 +319,13 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun appVersionInfo(): Pair<String, Long> = runCatching {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        (info.versionName ?: "debug") to code
+    }.getOrDefault("debug" to 0L)
+
     private fun report(out: OutputStream, data: List<JSONObject>) {
         ZipOutputStream(out).use { zip ->
             fun entry(name: String, value: String) {
@@ -269,8 +333,24 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 zip.write(value.toByteArray())
                 zip.closeEntry()
             }
+            val (appVersion, appVersionCode) = appVersionInfo()
             val errors = data.filter { it.optString("event") == "error" }
-            entry("summary.json",JSONObject().put("schema",4).put("records",data.size).put("errorSamples",errors.size)
+            val errorBreakdown = JSONObject()
+            for (errRow in errors) {
+                val eList = errRow.optJSONArray("errors")
+                if (eList != null) for (ei in 0 until eList.length()) {
+                    val code = eList.optString(ei)
+                    if (code.isNotBlank()) errorBreakdown.put(code, errorBreakdown.optInt(code, 0) + 1)
+                }
+                val aList = errRow.optJSONArray("actions")
+                if (aList != null) for (ai in 0 until aList.length()) {
+                    val act = aList.optString(ai)
+                    if (act.endsWith("_error")) errorBreakdown.put(act, errorBreakdown.optInt(act, 0) + 1)
+                }
+            }
+            entry("summary.json",JSONObject().put("schema",5).put("records",data.size).put("errorSamples",errors.size)
+                .put("errorBreakdown",errorBreakdown)
+                .put("versionName",appVersion).put("versionCode",appVersionCode)
                 .put("androidApi",Build.VERSION.SDK_INT).toString())
             entry("events.json",JSONArray(data).toString())
             val taps = tapTimeline(data)
@@ -280,11 +360,14 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             val pages = JSONArray()
             for (row in data) {
                 if (!row.has("inventory") || row.optString("route") == "payment") continue
-                pages.put(JSONObject().put("timeMs",row.optLong("timeMs"))
+                val pageEntry = JSONObject().put("timeMs",row.optLong("timeMs"))
                     .put("sessionStart",row.optLong("sessionStart")).put("route",row.optString("route"))
                     .put("afterTap",row.optBoolean("afterTap")).put("taps",row.optJSONArray("taps"))
                     .put("controlCounts",row.optJSONObject("inventory")).put("fields",row.optJSONArray("fields"))
-                    .put("expectedClass",row.opt("expectedClass")).put("errors",row.optJSONArray("errors")))
+                    .put("expectedClass",row.opt("expectedClass")).put("errors",row.optJSONArray("errors"))
+                if (row.has("pageState")) pageEntry.put("pageState", row.optJSONObject("pageState"))
+                if (row.has("autoActions")) pageEntry.put("autoActions", row.optJSONArray("autoActions"))
+                pages.put(pageEntry)
             }
             entry("website.json",pages.toString(2))
             val timeline = JSONArray()
@@ -354,9 +437,11 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                     val taps = tapTimeline(data)
                     val count = data.count { it.optString("event") == "error" }
                     val warnings = data.count { it.optString("fields").contains("mismatch") }
+                    val httpErrs = data.count { it.optString("actions").contains("http_error") }
+                    val (appVer, _) = appVersionInfo()
                     val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
                         "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs","Manual and automatic taps")
-                    AlertDialog.Builder(a).setTitle("Debug Center V4 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
+                    AlertDialog.Builder(a).setTitle("Debug Center V5 · v$appVer · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches · $httpErrs net")
                         .setItems(choices) { _, i -> when (i) {
                             0 -> {
                                 enabled = !enabled

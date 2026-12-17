@@ -1,0 +1,1649 @@
+[
+  {
+    "timeMs": 1797520662148,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {},
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "missing"
+      }
+    ],
+    "errors": []
+  },
+  {
+    "timeMs": 1797520662646,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {},
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "missing"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520664168,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {},
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "missing"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520664671,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {},
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "missing"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "missing"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520676719,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {
+      "login:visible:button": 2,
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520686756,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520686365,
+        "route": "train-search",
+        "control": "login",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "login:visible:button": 2,
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520687251,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "login:visible:button": 2,
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520687757,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {
+      "login:visible:button": 2,
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520688255,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {
+      "login:visible:button": 2,
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520692280,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520692854,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520693342,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520692871,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520693845,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520694343,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520694099,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520694839,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "taps": [
+      {
+        "timeMs": 1797520694592,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520695339,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520695843,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520695544,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520696343,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "taps": [
+      {
+        "timeMs": 1797520696026,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520696854,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520697348,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520696936,
+        "route": "train-search",
+        "control": "from",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520697848,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "empty",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520699867,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520699496,
+        "route": "train-search",
+        "control": "to",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520700354,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520702877,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520702472,
+        "route": "train-search",
+        "control": "to",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520703382,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520703876,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520703569,
+        "route": "train-search",
+        "control": "date",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "calendar:visible:other": 1,
+      "calendar_cell:selected:td": 1,
+      "calendar_cell:visible:a": 15,
+      "calendar_cell:visible:td": 14,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520704377,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "calendar:visible:other": 1,
+      "calendar_cell:selected:td": 1,
+      "calendar_cell:visible:a": 15,
+      "calendar_cell:visible:td": 14,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "mismatch",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-17"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520704878,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520704562,
+        "route": "train-search",
+        "control": "calendar_cell",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-18"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520705381,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-18"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520705874,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520705660,
+        "route": "train-search",
+        "control": "search",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-18"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520706386,
+    "sessionStart": 1797520662147,
+    "route": "train-search",
+    "afterTap": true,
+    "controlCounts": {
+      "date:visible:div": 1,
+      "search:visible:button": 1
+    },
+    "fields": [
+      {
+        "label": "From",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "expected": "AGC"
+      },
+      {
+        "label": "To",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "GWL",
+        "actual": "GWL"
+      },
+      {
+        "label": "Date",
+        "disabled": false,
+        "status": "match",
+        "tag": "div",
+        "expected": "2026-12-18",
+        "actual": "2026-12-18"
+      },
+      {
+        "label": "Quota",
+        "disabled": false,
+        "status": "unknown",
+        "tag": "div",
+        "actual": "GENERAL"
+      }
+    ],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520707934,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": false,
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520710955,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520710547,
+        "route": "train-list",
+        "control": "availability",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520711390,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": true,
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520711895,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": false,
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42,
+      "book:visible:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520713456,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520713050,
+        "route": "train-list",
+        "control": "book",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42,
+      "book:visible:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520713901,
+    "sessionStart": 1797520662147,
+    "route": "train-list",
+    "afterTap": true,
+    "controlCounts": {
+      "date:hidden:div": 1,
+      "availability:visible:button": 42,
+      "book:visible:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520714897,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": false,
+    "controlCounts": {
+      "passenger:visible:button": 2,
+      "fare:disabled:button": 1,
+      "fare:hidden:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520715405,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520715013,
+        "route": "other",
+        "control": "passenger",
+        "source": "automatic"
+      }
+    ],
+    "controlCounts": {
+      "passenger:visible:button": 3,
+      "fare:disabled:button": 1,
+      "fare:hidden:button": 1,
+      "passenger:selected:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520715917,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": true,
+    "controlCounts": {
+      "passenger:visible:button": 3,
+      "fare:disabled:button": 1,
+      "fare:hidden:button": 1,
+      "passenger:selected:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520717929,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": false,
+    "controlCounts": {
+      "passenger:visible:button": 3,
+      "fare:visible:button": 1,
+      "fare:hidden:button": 1,
+      "passenger:selected:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520724422,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520724069,
+        "route": "other",
+        "control": "passenger",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "passenger:visible:button": 2,
+      "fare:visible:button": 1,
+      "fare:hidden:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520724933,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": true,
+    "controlCounts": {
+      "passenger:visible:button": 2,
+      "fare:visible:button": 1,
+      "fare:hidden:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520735061,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": false,
+    "taps": [
+      {
+        "timeMs": 1797520734878,
+        "route": "other",
+        "control": "fare",
+        "source": "manual"
+      }
+    ],
+    "controlCounts": {
+      "passenger:visible:button": 2,
+      "fare:visible:button": 1,
+      "fare:hidden:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520735557,
+    "sessionStart": 1797520662147,
+    "route": "other",
+    "afterTap": true,
+    "controlCounts": {
+      "passenger:visible:button": 2,
+      "fare:visible:button": 1,
+      "fare:hidden:button": 1
+    },
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  },
+  {
+    "timeMs": 1797520760640,
+    "sessionStart": 1797520662147,
+    "route": "review",
+    "afterTap": false,
+    "controlCounts": {},
+    "fields": [],
+    "expectedClass": "SL",
+    "errors": []
+  }
+]
