@@ -26,11 +26,12 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
     private var lastRoute = ""
     private var since = 0L
     private var lastSnapshot = 0L
+    private var afterTap = false
     private var followUp = false
     private var sessionStart = System.currentTimeMillis()
     private var previous: JSONObject? = null
     private val seat = "SL|[123]A|3E|2S|CC|EC|EA"
-    private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|other)"
+    private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|quota|passenger|other)"
     private val controlState = Regex("$control:(visible|hidden|disabled|selected)")
     private val safeDetail = Regex("$control|img|link|script|video|audio|unknown|" +
         "(?:not_callable|property_access|undefined_symbol|syntax|unknown):(?:site|autofill|external|unknown):[0-9]{1,8}:[0-9]{1,8}")
@@ -67,7 +68,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
         if (!enabled) return
         runCatching {
             if (log.length() > 512000) log.writeText(log.readLines().takeLast(150).joinToString("\n", postfix="\n"))
-            log.appendText(data.put("schema",3).put("sessionStart",sessionStart).put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
+            log.appendText(data.put("schema",4).put("sessionStart",sessionStart).put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
         }.onFailure { enabled = false; toast("Recording stopped. Storage unavailable.") }
     }
 
@@ -107,6 +108,51 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             result.put(event)
         }
         return result
+    }
+
+    private val tapControl = Regex(control)
+    private val sources = setOf("manual","automatic","script","unknown")
+    private val inventoryKey = Regex("$control:(hidden|disabled|selected|visible):(button|a|input|span|div|td|other)")
+
+    private fun cleanTaps(input: JSONArray?): JSONArray {
+        val result = JSONArray()
+        if (input == null) return result
+        val now = System.currentTimeMillis()
+        for (i in 0 until minOf(48,input.length())) {
+            val tap = input.optJSONObject(i) ?: continue
+            val source = tap.optString("source")
+            val target = tap.optString("control")
+            val route = tap.optString("route")
+            val at = tap.optLong("at")
+            if (at !in (now-120000L)..(now+1000L) || route !in routes || route == "payment") continue
+            if (source !in sources || target == "other" || !tapControl.matches(target)) continue
+            result.put(JSONObject().put("timeMs",at).put("route",route)
+                .put("control",target).put("source",source))
+        }
+        return result
+    }
+
+    private fun cleanInventory(input: JSONArray?): JSONObject {
+        val result = JSONObject()
+        if (input == null) return result
+        for (i in 0 until minOf(80,input.length())) {
+            val item = input.optJSONObject(i) ?: continue
+            val key = item.optString("key")
+            if (inventoryKey.matches(key)) result.put(key,item.optInt("count").coerceIn(1,1000))
+        }
+        return result
+    }
+
+    private fun tapTimeline(data: List<JSONObject>): List<JSONObject> {
+        val taps = mutableListOf<JSONObject>()
+        for (row in data) {
+            val list = row.optJSONArray("taps") ?: continue
+            for (index in 0 until list.length()) {
+                val tap = list.getJSONObject(index)
+                taps.add(JSONObject(tap.toString()).put("sessionStart",row.optLong("sessionStart")))
+            }
+        }
+        return taps
     }
 
     private fun inspect(a: MainActivity, manual: Boolean = false) {
@@ -177,23 +223,29 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 val detail = details?.optString(i)?.takeIf { safeDetail.matches(it) } ?: "unknown"
                 trace.put(JSONObject().put("action",action).put("detail",detail))
             }
+            val taps = cleanTaps(obj.optJSONArray("taps"))
+            val inventory = cleanInventory(obj.optJSONArray("inventory"))
+            ui.put("inventory",inventory)
             val state = "$ui|$errors"
             val execution = executionLog(obj.optJSONArray("execution"))
             val exception = (0 until execution.length()).any { execution.getJSONObject(it).optString("reason") == "exception" }
             val failed = exception || errors.isNotEmpty() || events.any { it.endsWith("_error") }
             val incident = exception || events.any { it.endsWith("_error") } || (failed && state != lastState)
-            val snapshot = manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
+            val snapshot = taps.length() > 0 || afterTap || manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
             if (snapshot || events.isNotEmpty() || execution.length() > 0) {
                 val row = JSONObject().put("route",route).put("actions",JSONArray(events))
                     .put("trace",trace).put("execution",execution).put("controls",controls).put("expectedClass",expectedClass)
                     .put("documentLoadMs",obj.optLong("loadMs").coerceIn(0L,3600000L))
                     .put("errors",JSONArray(errors)).put("sampleMs",SystemClock.elapsedRealtime()-start)
-                if (incident) row.put("before",previous)
+                if (incident || taps.length() > 0) row.put("before",previous)
+                if (taps.length() > 0) row.put("taps",taps)
                 if (followUp) row.put("afterError",true)
+                if (afterTap) row.put("afterTap",true)
+                afterTap = taps.length() > 0
                 followUp = incident
                 previous = ui
                 if (snapshot) {
-                    row.put("fields",fields)
+                    row.put("fields",fields).put("inventory",inventory)
                     lastSnapshot = start
                 }
                 add(if (failed) "error" else if (manual) "manual" else "sample",row)
@@ -218,9 +270,23 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 zip.closeEntry()
             }
             val errors = data.filter { it.optString("event") == "error" }
-            entry("summary.json",JSONObject().put("schema",3).put("records",data.size).put("errorSamples",errors.size)
+            entry("summary.json",JSONObject().put("schema",4).put("records",data.size).put("errorSamples",errors.size)
                 .put("androidApi",Build.VERSION.SDK_INT).toString())
             entry("events.json",JSONArray(data).toString())
+            val taps = tapTimeline(data)
+            val totals = JSONObject()
+            for (source in sources) totals.put(source,taps.count { it.optString("source") == source })
+            entry("interactions.json",JSONObject().put("totals",totals).put("events",JSONArray(taps)).toString(2))
+            val pages = JSONArray()
+            for (row in data) {
+                if (!row.has("inventory") || row.optString("route") == "payment") continue
+                pages.put(JSONObject().put("timeMs",row.optLong("timeMs"))
+                    .put("sessionStart",row.optLong("sessionStart")).put("route",row.optString("route"))
+                    .put("afterTap",row.optBoolean("afterTap")).put("taps",row.optJSONArray("taps"))
+                    .put("controlCounts",row.optJSONObject("inventory")).put("fields",row.optJSONArray("fields"))
+                    .put("expectedClass",row.opt("expectedClass")).put("errors",row.optJSONArray("errors")))
+            }
+            entry("website.json",pages.toString(2))
             val timeline = JSONArray()
             for (row in data) {
                 val steps = row.optJSONArray("execution") ?: continue
@@ -285,11 +351,12 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 alpha = 0.85f
                 setOnClickListener {
                     val data = rows()
+                    val taps = tapTimeline(data)
                     val count = data.count { it.optString("event") == "error" }
                     val warnings = data.count { it.optString("fields").contains("mismatch") }
                     val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
-                        "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs")
-                    AlertDialog.Builder(a).setTitle("Debug Center V3 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
+                        "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs","Manual and automatic taps")
+                    AlertDialog.Builder(a).setTitle("Debug Center V4 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
                         .setItems(choices) { _, i -> when (i) {
                             0 -> {
                                 enabled = !enabled
@@ -297,6 +364,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                                 generation++
                                 lastState = ""
                                 previous = null
+                                afterTap = false
                                 followUp = false
                                 if (!enabled) a.findViewById<WebView>(R.id.webView)?.evaluateJavascript(
                                     "delete window.__railExecution; window.__railDiagnosticsV1?.stop()",null)
@@ -306,10 +374,21 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                             2 -> inspect(a,true)
                             3 -> save.launch("Rail_Debug_Report.zip")
                             4 -> export(a)
+                            6 -> {
+                                val lines = taps.takeLast(50).reversed().joinToString("\n") {
+                                    val time = android.text.format.DateFormat.format("HH:mm:ss",it.optLong("timeMs"))
+                                    "$time  " + it.optString("source") + " • " + it.optString("control")
+                                }
+                                AlertDialog.Builder(a).setTitle("Recent website taps")
+                                    .setMessage(lines.ifBlank { "No recognized taps recorded yet" } +
+                                        "\n\nManual = pointer and click matched\nAutomatic = app script\nScript = origin unverified\nUnknown = click without a matched tap")
+                                    .setPositiveButton("OK",null).show()
+                            }
                             5 -> AlertDialog.Builder(a).setMessage("Delete local logs and cached report?")
                                 .setNegativeButton("Cancel",null).setPositiveButton("Clear") { _,_ ->
                                     generation++
                                     previous = null
+                                    afterTap = false
                                     followUp = false
                                     log.delete()
                                     crash.delete()
@@ -336,6 +415,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             active = null
             generation++
             previous = null
+            afterTap = false
             followUp = false
             lastState = ""
             since = 0L
