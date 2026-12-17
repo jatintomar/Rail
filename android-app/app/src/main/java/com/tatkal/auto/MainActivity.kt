@@ -1727,6 +1727,9 @@ class MainActivity : AppCompatActivity() {
 
         val jsCall = buildString {
             append("if (window.location.origin === 'https://www.irctc.co.in') {\n")
+            if (packageName == "com.tatkal.auto.debug" && getSharedPreferences("diagnostics", MODE_PRIVATE).getBoolean("enabled",true)) {
+                append("window.__railExecution = window.__railExecution || [];\n")
+            }
             append("window.__tatkalManualPaused = ")
             append(isWebAutoFillPaused)
             append(";\n")
