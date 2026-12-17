@@ -265,8 +265,21 @@
   }
 
   function scheduleStationTimer(fn, delayMs) {
-    var id = setTimeout(fn, delayMs);
-    globalScope.__tatkalPendingStationTimers.push(id);
+    var timers = globalScope.__tatkalPendingStationTimers;
+    var id = setTimeout(function () {
+      var index = timers.indexOf(id);
+      if (index < 0) return;
+      timers.splice(index, 1);
+      if (globalScope.__tatkalManualPaused) return cancelPendingStationQueue();
+      try {
+        fn();
+      } catch (error) {
+        // A failed DOM update must not leave the queue permanently busy.
+        cancelPendingStationQueue();
+        throw error;
+      }
+    }, delayMs);
+    timers.push(id);
     return id;
   }
 
@@ -871,8 +884,41 @@
   }
 
   function loginOverlay(scope) {
-    return Array.from(scope.querySelectorAll('input[type=password],app-login,[role=dialog] input[autocomplete=username]'))
-      .some(function (el) { return isVisible(el); });
+    // The page can retain app-login as a shell after its dialog closes.
+    return Array.from(scope.querySelectorAll(
+      'input[type=password], [role=dialog] input[autocomplete=username], app-login input[autocomplete=username]'
+    )).some(function (el) {
+      return !el.closest('[hidden],[aria-hidden=true]') && isVisible(el);
+    });
+  }
+
+  function clearJourneyWait() {
+    clearTimeout(globalScope.__railResumeTimer);
+    globalScope.__railResumeTimer = null;
+  }
+
+  function resumeAfterDialog(scope) {
+    if (globalScope.__railResumeTimer != null) return;
+    var href = globalScope.location.href;
+    var checks = 0;
+    function check() {
+      globalScope.__railResumeTimer = null;
+      if (globalScope.__tatkalManualPaused || globalScope.location.href !== href) return;
+      if (loginOverlay(scope)) {
+        if (++checks < 60) globalScope.__railResumeTimer = setTimeout(check, 500);
+        return;
+      }
+      if (globalScope.__tatkalLastConfig) {
+        fillJourney(scope, globalScope.__tatkalLastConfig, globalScope.__tatkalLastSelectors,
+          {filledFields: [], clickedActions: [], skippedKeys: []});
+      }
+    }
+    globalScope.__railResumeTimer = setTimeout(check, 600);
+  }
+
+  function journeyKey(config) {
+    return JSON.stringify([config.id, config.srcStation, config.dstStation, config.journeyDate,
+      config.trainNumber, config.travelClass, config.quota, config.availabilityMode]);
   }
 
   function stationMatches(card, code) {
@@ -910,14 +956,24 @@
       state = globalScope.__railJourney = {key: key, tries: [0,0,0], stable: 0};
     }
     globalScope.__tatkalStationQueueRunning = true;
+    var missingPolls = 0;
     function stop() { globalScope.__tatkalStationQueueRunning = false; }
+    function waitForRender() {
+      if (++missingPolls <= 8) return scheduleStationTimer(step, 300);
+      stop();
+    }
     function step() {
       if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched() ||
-          globalScope.location.href !== href || loginOverlay(scope)) return stop();
+          globalScope.location.href !== href || state !== globalScope.__railJourney) return stop();
+      if (loginOverlay(scope)) {
+        stop();
+        return resumeAfterDialog(scope);
+      }
       for (var i = 0; i < fields.length; i++) {
         var item = fields[i];
         var card = findBetaFieldCard(scope, item[1], null, []);
-        if (!item[2] || !card) return stop();
+        if (!item[2]) return stop();
+        if (!card) return waitForRender();
         if (stationMatches(card, item[2])) continue;
         state.stable = 0;
         if (state.tries[i] >= 3 || isUserLockedNode(card)) return stop();
@@ -929,7 +985,8 @@
       }
       if (!dateMatches(journeyDateCard(scope), config.journeyDate)) {
         state.stable = 0;
-        if (state.tries[2] >= 2 || !journeyDateCard(scope)) return stop();
+        if (!journeyDateCard(scope)) return waitForRender();
+        if (state.tries[2] >= 2) return stop();
         state.tries[2]++;
         fillBetaDateCardSequentially(scope, config.journeyDate, report, function () {
           scheduleStationTimer(step, 450);
@@ -1289,7 +1346,9 @@
     var href = globalScope.location.href;
     if (globalScope.__railPendingSearch === href) return;
     globalScope.__railPendingSearch = href;
+    var key = globalScope.__railConfigKey;
     setTimeout(function () {
+      if (key !== globalScope.__railConfigKey || globalScope.__railPendingSearch !== href) return;
       globalScope.__railPendingSearch = null;
       if (!globalScope.__tatkalManualPaused && globalScope.location.href === href &&
           areBetaSearchFieldsReady(scope,config) && triggerAvailabilityClick(selectors,scope)) {
@@ -2329,7 +2388,11 @@
 
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
       ensureSpaObserver(scope);
-      if (globalScope.__tatkalLastHref !== globalScope.location.href) {
+      var key = journeyKey(config);
+      if (globalScope.__tatkalLastHref !== globalScope.location.href || globalScope.__railConfigKey !== key) {
+        clearJourneyWait();
+        globalScope.__railConfigKey = key;
+        globalScope.__railPendingSearch = null;
         cancelPendingStationQueue();
         globalScope.__railJourney = null;
         globalScope.__railAvailability = null;
@@ -2362,8 +2425,10 @@
     }))) {
       cancelPendingStationQueue();
       globalScope.__railJourney = null;
+      resumeAfterDialog(scope);
       return report;
     }
+    if (journeyPage) clearJourneyWait();
 
     var dateNode = resolveField(scope, selectors, "journey_date");
     var formattedJourneyDate = formatDateForInput(config.journeyDate, dateNode);
@@ -2518,7 +2583,7 @@
       if (globalScope.__tatkalManualPaused) return;
       var hasAddedNodes = false;
       for (var i = 0; i < mutations.length; i++) {
-        if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
+        if (mutations[i].addedNodes.length || mutations[i].removedNodes.length) {
           hasAddedNodes = true;
           break;
         }
@@ -2541,6 +2606,12 @@
     observer.observe(targetNode, { childList: true, subtree: true });
   }
 
+  globalScope.__tatkalStopJourney = function () {
+    clearJourneyWait();
+    cancelPendingStationQueue();
+    globalScope.__railJourney = null;
+    globalScope.__railPendingSearch = null;
+  };
   globalScope.runAutoFill = runAutoFill;
   globalScope.triggerAvailabilityClick = triggerAvailabilityClick;
 })(typeof window !== "undefined" ? window : globalThis);
