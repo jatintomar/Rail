@@ -39,7 +39,7 @@
         /cannot read|cannot set/i.test(e.message) ? "property_access" :
         /not defined/i.test(e.message) ? "undefined_symbol" :
         /syntax/i.test(e.message) ? "syntax" : "unknown";
-      const source = !e.filename ? "unknown" : e.filename.startsWith(location.origin + "/") ? "site" : "external";
+      const source = /(?:^|\/)rail-autofill\.js$/.test(e.filename || "") ? "autofill" : !e.filename ? "unknown" : e.filename.startsWith(location.origin + "/") ? "site" : "external";
       record(e.error instanceof TypeError ? "type_error" : "js_error",
         [reason,source,e.lineno || 0,e.colno || 0].join(":"));
     }
