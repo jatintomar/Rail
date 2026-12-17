@@ -28,6 +28,14 @@ android {
     }
 
     buildTypes {
+        create("diagnostic") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-diagnostic"
+            matchingFallbacks += "debug"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             val ksPath = System.getenv("KEYSTORE_PATH")
