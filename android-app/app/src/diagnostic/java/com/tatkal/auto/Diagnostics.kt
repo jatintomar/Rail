@@ -67,8 +67,46 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
         if (!enabled) return
         runCatching {
             if (log.length() > 512000) log.writeText(log.readLines().takeLast(150).joinToString("\n", postfix="\n"))
-            log.appendText(data.put("schema",2).put("sessionStart",sessionStart).put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
+            log.appendText(data.put("schema",3).put("sessionStart",sessionStart).put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
         }.onFailure { enabled = false; toast("Recording stopped. Storage unavailable.") }
+    }
+
+    // Revalidate page-provided data before writing anything to disk.
+    private val stages = setOf("run","popups","login","fields","queue","from","to","date",
+        "search","availability","class","train","passengers","timer","observer","page")
+    private val reasons = setOf("start","done","exception","cancel","waiting","timeout","resume",
+        "busy","user_touch","pending_search","stop","render_wait","paused","stale","no_code",
+        "missing","match","limit","locked","attempt","picked","not_picked","unconfirmed",
+        "fields_match","check","detected","dialog","action","journey","other_page","mode",
+        "not_ready","scheduled","clicked","skipped","ambiguous","click_attempt","navigation",
+        "profile_change","installed","invalid_config","already_done","no_grid","no_day","manual")
+    private val framePattern = Regex("(?:site:|external:|autofill:)?[0-9]{1,7}:[0-9]{1,7}")
+
+    private fun executionLog(input: JSONArray?): JSONArray {
+        val result = JSONArray()
+        if (input == null) return result
+        for (index in 0 until minOf(96,input.length())) {
+            val src = input.optJSONObject(index) ?: continue
+            val stage = src.optString("stage")
+            val reason = src.optString("reason")
+            if (stage !in stages || reason !in reasons) continue
+            val event = JSONObject().put("stage",stage).put("reason",reason)
+            val at = src.optLong("at")
+            if (at in (System.currentTimeMillis() - 120000L)..(System.currentTimeMillis() + 1000L)) event.put("timeMs",at)
+            if (reason == "exception") {
+                val kind = src.optString("kind")
+                event.put("kind",if (kind in listOf("type","reference","range","other")) kind else "other")
+                val frames = JSONArray()
+                val raw = src.optJSONArray("frames")
+                if (raw != null) for (j in 0 until minOf(4,raw.length())) {
+                    val pos = raw.optString(j)
+                    if (framePattern.matches(pos)) frames.put(pos)
+                }
+                event.put("frames",frames)
+            }
+            result.put(event)
+        }
+        return result
     }
 
     private fun inspect(a: MainActivity, manual: Boolean = false) {
@@ -140,12 +178,14 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 trace.put(JSONObject().put("action",action).put("detail",detail))
             }
             val state = "$ui|$errors"
-            val failed = errors.isNotEmpty() || events.any { it.endsWith("_error") }
-            val incident = events.any { it.endsWith("_error") } || (failed && state != lastState)
+            val execution = executionLog(obj.optJSONArray("execution"))
+            val exception = (0 until execution.length()).any { execution.getJSONObject(it).optString("reason") == "exception" }
+            val failed = exception || errors.isNotEmpty() || events.any { it.endsWith("_error") }
+            val incident = exception || events.any { it.endsWith("_error") } || (failed && state != lastState)
             val snapshot = manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
-            if (snapshot || events.isNotEmpty()) {
+            if (snapshot || events.isNotEmpty() || execution.length() > 0) {
                 val row = JSONObject().put("route",route).put("actions",JSONArray(events))
-                    .put("trace",trace).put("controls",controls).put("expectedClass",expectedClass)
+                    .put("trace",trace).put("execution",execution).put("controls",controls).put("expectedClass",expectedClass)
                     .put("documentLoadMs",obj.optLong("loadMs").coerceIn(0L,3600000L))
                     .put("errors",JSONArray(errors)).put("sampleMs",SystemClock.elapsedRealtime()-start)
                 if (incident) row.put("before",previous)
@@ -178,9 +218,18 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 zip.closeEntry()
             }
             val errors = data.filter { it.optString("event") == "error" }
-            entry("summary.json",JSONObject().put("schema",2).put("records",data.size).put("errorSamples",errors.size)
+            entry("summary.json",JSONObject().put("schema",3).put("records",data.size).put("errorSamples",errors.size)
                 .put("androidApi",Build.VERSION.SDK_INT).toString())
             entry("events.json",JSONArray(data).toString())
+            val timeline = JSONArray()
+            for (row in data) {
+                val steps = row.optJSONArray("execution") ?: continue
+                if (steps.length() == 0) continue
+                timeline.put(JSONObject().put("sampleMsUtc",row.optLong("timeMs"))
+                    .put("sessionStart",row.optLong("sessionStart")).put("route",row.optString("route"))
+                    .put("steps",steps))
+            }
+            entry("execution.json",timeline.toString(2))
             entry("errors.log",errors.joinToString("\n") + "\n" + if (crash.exists()) crash.readText() else "")
             entry("performance.json",JSONArray(data.map { JSONObject().put("timeMs",it.optLong("timeMs"))
                 .put("documentLoadMs",it.opt("documentLoadMs")).put("sampleMs",it.opt("sampleMs")).put("previousMs",it.opt("previousMs")) }).toString())
@@ -240,7 +289,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                     val warnings = data.count { it.optString("fields").contains("mismatch") }
                     val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
                         "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs")
-                    AlertDialog.Builder(a).setTitle("Debug Center V2 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
+                    AlertDialog.Builder(a).setTitle("Debug Center V3 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
                         .setItems(choices) { _, i -> when (i) {
                             0 -> {
                                 enabled = !enabled
@@ -250,7 +299,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                                 previous = null
                                 followUp = false
                                 if (!enabled) a.findViewById<WebView>(R.id.webView)?.evaluateJavascript(
-                                    "window.__railDiagnosticsV1?.stop()",null)
+                                    "delete window.__railExecution; window.__railDiagnosticsV1?.stop()",null)
                             }
                             1 -> AlertDialog.Builder(a).setTitle("Recent events").setMessage(
                                 data.takeLast(40).reversed().joinToString("\n\n")).setPositiveButton("OK",null).show()
@@ -266,7 +315,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                                     crash.delete()
                                     archive.delete()
                                     lastState = ""
-                                    a.findViewById<WebView>(R.id.webView)?.evaluateJavascript("window.__railDiagnosticsV1?.stop()",null)
+                                    a.findViewById<WebView>(R.id.webView)?.evaluateJavascript("delete window.__railExecution; window.__railDiagnosticsV1?.stop()",null)
                                 }.show()
                         } }.show()
                 }
