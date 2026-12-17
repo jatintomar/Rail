@@ -153,14 +153,42 @@
       { selectorKey: "upi_vpa", profileKey: "upiVpa" }
     ];
 
+    function readBetaCardValue(labelRegex, oppRegex) {
+      var blocks = scope.querySelectorAll("div, button, [role='button']");
+      var bestText = "";
+      var bestArea = 999999999;
+      for (var bi = 0; bi < blocks.length; bi++) {
+        var blk = blocks[bi];
+        if (blk.closest && blk.closest("header, nav, app-header, [role='dialog'], .cdk-overlay-pane")) continue;
+        var rect = blk.getBoundingClientRect ? blk.getBoundingClientRect() : null;
+        if (rect && (rect.width < 100 || rect.height < 30 || rect.height > 150)) continue;
+        var raw = (blk.innerText || blk.textContent || "").replace(/\s+/g, " ").trim();
+        if (!raw || raw.length > 140 || !labelRegex.test(raw)) continue;
+        if (oppRegex && oppRegex.test(raw.split(/\s+/).slice(0, 3).join(" "))) continue;
+        var area = rect ? rect.width * rect.height : raw.length;
+        if (area < bestArea) {
+          bestArea = area;
+          bestText = raw;
+        }
+      }
+      if (!bestText) return "";
+      return bestText.replace(labelRegex, "").trim();
+    }
+
     for (var i = 0; i < scalarMap.length; i++) {
       var item = scalarMap[i];
       var sel = effectiveSelectors[item.selectorKey];
-      if (!sel) continue;
-      var node = queryFirst(scope, sel);
-      if (!node) continue;
+      var node = sel ? queryFirst(scope, sel) : null;
+      var val = node ? readElementValue(node) : "";
 
-      var val = readElementValue(node);
+      if ((!val || val === "") && item.selectorKey === "src_station") {
+        val = readBetaCardValue(/^from\b/i, /\bto\b|destination/i);
+      } else if ((!val || val === "") && item.selectorKey === "dst_station") {
+        val = readBetaCardValue(/^to\b/i, /\bfrom\b|origin/i);
+      } else if ((!val || val === "") && item.selectorKey === "quota_select") {
+        val = readBetaCardValue(/^quota\b/i, /from|to|date|concession/i);
+      }
+
       if (typeof val === "string" && val !== "") {
         if (item.isDate) {
           val = normalizeDateValue(val);

@@ -181,6 +181,16 @@
       if (nearbyLabel && nearbyLabel.textContent) {
         parts.push(nearbyLabel.textContent);
       }
+    } else if (el.parentElement) {
+      var parentLbl = el.parentElement.querySelector("label, span, p");
+      if (parentLbl && parentLbl.textContent && parentLbl.textContent.length < 55) {
+        parts.push(parentLbl.textContent);
+      } else if (el.parentElement.parentElement) {
+        var grandLbl = el.parentElement.parentElement.querySelector("label");
+        if (grandLbl && grandLbl.textContent && grandLbl.textContent.length < 55) {
+          parts.push(grandLbl.textContent);
+        }
+      }
     }
 
     var wrapper = el.closest ? el.closest("p-dropdown, p-autocomplete, p-calendar") : null;
@@ -268,7 +278,7 @@
       return "child_gender";
     }
 
-    if (/(passenger\s*name|psgnname|psgn\s*name|pax\s*name)/i.test(signal)) {
+    if (/(passenger\s*name|psgnname|psgn\s*name|pax\s*name|full\s*name|govt\.?\s*id|government\s*id)/i.test(signal)) {
       return "psgn_name";
     }
 

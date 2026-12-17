@@ -9,6 +9,7 @@
       'input[placeholder*="User Name" i]',
       'input[placeholder*="User ID" i]',
       'input[placeholder*="Username" i]',
+      'input[placeholder*="Mobile" i]',
       'input[name="userid"]',
       'input[name="userId"]',
       'input#userId'
@@ -25,6 +26,10 @@
       'input#captcha',
       'input[placeholder*="Captcha" i]',
       'input[name*="captcha" i]'
+    ],
+    login_submit: [
+      'app-login button[type="submit"]',
+      'form button[type="submit"]'
     ],
     security_ans: [
       'input[formcontrolname="securityAnswer"]',
@@ -96,6 +101,8 @@
       'app-passenger input[formcontrolname="passengerName"]',
       '[formcontrolname="passengerName"] input',
       '[formcontrolname="passengerName"]',
+      'input[placeholder*="Full Name" i]',
+      'input[placeholder*="Govt" i]',
       'input[placeholder*="Passenger Name" i]'
     ],
     psgn_age: [
@@ -225,6 +232,22 @@
     "2S": ["second sitting", "2s"]
   };
 
+  var GENDER_PILL_MAP = {
+    M: ["male"],
+    F: ["female"],
+    T: ["transgender", "other"]
+  };
+
+  var BERTH_PILL_MAP = {
+    LB: ["lower"],
+    MB: ["middle"],
+    UB: ["upper"],
+    SL: ["side lower"],
+    SU: ["side upper"],
+    WS: ["window side", "window"],
+    "": ["no preference"]
+  };
+
   var UPI_PROVIDER_TEXT_MAP = {
     BHIM_UPI: ["bhim", "upi", "paytm"],
     GPAY: ["google pay", "gpay", "bhim", "upi"],
@@ -232,34 +255,31 @@
     PAYTM: ["paytm", "bhim", "upi"]
   };
 
-  var pendingTimers = [];
+  var MONTH_NAMES_SHORT = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  var pendingStationTimers = [];
 
-  function scheduleSafeTimer(fn, delayMs) {
+  function scheduleStationTimer(fn, delayMs) {
     var id = setTimeout(fn, delayMs);
-    pendingTimers.push(id);
+    pendingStationTimers.push(id);
     return id;
   }
 
   function cancelPendingStationQueue() {
-    while (pendingTimers.length > 0) {
-      clearTimeout(pendingTimers.pop());
+    while (pendingStationTimers.length > 0) {
+      clearTimeout(pendingStationTimers.pop());
     }
     globalScope.__tatkalStationQueueRunning = false;
   }
 
-  function wasRecentlyTouchedByUser() {
+  function wasStationOverlayRecentlyTouched() {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return false;
-    var last = globalScope.__tatkalLastUserTouchAt || 0;
-    return Date.now() - last < 4000;
+    var last = globalScope.__tatkalLastStationTouchAt || 0;
+    return Date.now() - last < 2500;
   }
 
   function isUserLockedNode(el) {
     if (!el) return false;
     if (el.getAttribute && el.getAttribute("data-user-edited") === "true") return true;
-    try {
-      var lockedAncestor = el.closest && el.closest('[data-user-edited="true"]');
-      if (lockedAncestor) return true;
-    } catch (_err) {}
     return false;
   }
 
@@ -356,20 +376,42 @@
       var cand = queryAll(scope, fallbacks[i]).filter(isVisible);
       if (cand.length > 0) return cand;
     }
-    return [];
+    var smart = findSmartFieldByHint(scope, key, []);
+    return smart ? [smart] : [];
+  }
+
+  function getFieldLabelText(el, scope) {
+    var parts = [];
+    if (el.id) {
+      try {
+        var lblFor = (scope || document).querySelector('label[for="' + el.id + '"]');
+        if (lblFor && lblFor.textContent) parts.push(lblFor.textContent);
+      } catch (_err) {}
+    }
+    var parentField = el.closest ? el.closest(".p-field, .field, .form-group, div") : null;
+    for (var depth = 0; depth < 2 && parentField; depth++) {
+      var lbl = parentField.querySelector("label, span, p");
+      if (lbl && lbl.textContent && lbl.textContent.length < 60) {
+        parts.push(lbl.textContent);
+      }
+      parentField = parentField.parentElement;
+    }
+    return parts.join(" ");
   }
 
   function findSmartFieldByHint(scope, key, excludeNodes) {
     var patterns = {
-      login_user: /user\s*id|user\s*name|username|userid/i,
+      login_user: /user\s*id|user\s*name|username|userid|mobile\s*number|email/i,
       login_pass: /password|passwd/i,
-      login_captcha: /captcha/i,
+      login_captcha: /captcha|verification\s*code|security\s*code/i,
       src_station: /\bfrom\b|source\s*station|origin/i,
       dst_station: /\bto\b|destination/i,
       train_no: /train\s*number|train\s*no/i,
       journey_date: /journey\s*date|dd\/mm\/yyyy|dd-mm-yyyy/i,
       quota_select: /quota/i,
-      class_select: /\bclass\b/i
+      class_select: /\bclass\b/i,
+      psgn_name: /full\s*name|govt\.?\s*id|passenger\s*name/i,
+      psgn_age: /\bage\b/i
     };
     var regex = patterns[key];
     if (!regex) return null;
@@ -385,12 +427,14 @@
         el.getAttribute("aria-label") || "",
         el.getAttribute("name") || "",
         el.getAttribute("id") || "",
-        el.getAttribute("formcontrolname") || ""
+        el.getAttribute("formcontrolname") || "",
+        getFieldLabelText(el, scope)
       ].join(" ");
       if (regex.test(sig)) {
         if (key === "login_user" && type === "password") continue;
         if (key === "src_station" && /destination|\bto\b/i.test(sig)) continue;
         if (key === "dst_station" && /\bfrom\b|origin|source/i.test(sig)) continue;
+        if (key === "psgn_age" && /full\s*name|govt/i.test(el.getAttribute("placeholder") || "")) continue;
         return el;
       }
     }
@@ -398,7 +442,7 @@
   }
 
   function dispatchAngularEvents(target) {
-    var events = ["compositionstart", "input", "keydown", "keyup", "compositionend", "change", "blur"];
+    var events = ["focus", "compositionstart", "input", "keydown", "keyup", "compositionend", "change", "blur"];
     for (var i = 0; i < events.length; i++) {
       try {
         target.dispatchEvent(new Event(events[i], { bubbles: true, cancelable: true }));
@@ -441,7 +485,11 @@
   }
 
   function setNativeInputValue(target, text) {
-    var proto = globalScope.HTMLInputElement && globalScope.HTMLInputElement.prototype;
+    var tag = target.tagName ? target.tagName.toLowerCase() : "input";
+    var proto =
+      tag === "textarea"
+        ? globalScope.HTMLTextAreaElement && globalScope.HTMLTextAreaElement.prototype
+        : globalScope.HTMLInputElement && globalScope.HTMLInputElement.prototype;
     var descriptor = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
     if (descriptor && typeof descriptor.set === "function") {
       descriptor.set.call(target, text);
@@ -454,21 +502,14 @@
       target.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
       target.dispatchEvent(new KeyboardEvent("keydown", { key: text.slice(-1) || "a", bubbles: true }));
       target.dispatchEvent(new KeyboardEvent("keyup", { key: text.slice(-1) || "a", bubbles: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
     } catch (_err) {}
   }
 
   /**
-   * Detects custom IRCTC BETA (eticket/train-search) From / To station card triggers
-   * when classic <p-autocomplete> inputs are absent.
+   * Finds custom IRCTC BETA (eticket) interactive cards by leading label ("From", "To", "Date", "Quota").
    */
-  function findBetaStationCard(scope, key, excludeNodes) {
-    var isFrom = key === "src_station";
-    var isTo = key === "dst_station";
-    if (!isFrom && !isTo) return null;
-
-    var labelRegex = isFrom ? /^from\b/i : /^to\b/i;
-    var oppositeRegex = isFrom ? /\bto\b|destination/i : /\bfrom\b|origin/i;
-
+  function findBetaFieldCard(scope, labelRegex, oppositeRegex, excludeNodes) {
     var blocks = scope.querySelectorAll("div, button, [role='button'], [tabindex]");
     var best = null;
     var bestArea = 999999999;
@@ -484,9 +525,7 @@
       var rawText = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
       if (!rawText || rawText.length > 140) continue;
       if (!labelRegex.test(rawText)) continue;
-      if (isFrom && /\bto\b/i.test(rawText.slice(0, 12))) continue;
-      if (isTo && /\bfrom\b/i.test(rawText.slice(0, 12))) continue;
-      if (oppositeRegex.test(rawText.split(/\s+/).slice(0, 3).join(" "))) continue;
+      if (oppositeRegex && oppositeRegex.test(rawText.split(/\s+/).slice(0, 3).join(" "))) continue;
 
       var area = rect.width * rect.height;
       if (area < bestArea) {
@@ -516,7 +555,7 @@
         var t = (inp.getAttribute("type") || "").toLowerCase();
         if (t === "password" || t === "checkbox" || t === "radio" || t === "hidden") continue;
         var sig = ((inp.getAttribute("placeholder") || "") + " " + (inp.id || "")).toLowerCase();
-        if (/captcha|user|pass/.test(sig)) continue;
+        if (/captcha|user|pass|full name|age/.test(sig)) continue;
         return inp;
       }
     }
@@ -575,7 +614,7 @@
 
   function setClassicAutocompleteInput(target, valueStr, onDone) {
     var doc = target.ownerDocument || document;
-    if (isUserLockedNode(target) || wasRecentlyTouchedByUser()) {
+    if (isUserLockedNode(target) || wasStationOverlayRecentlyTouched()) {
       if (onDone) onDone(false);
       return false;
     }
@@ -613,19 +652,19 @@
     try { target.focus(); } catch (_err) {}
     setNativeInputValue(target, stationCode);
 
-    scheduleSafeTimer(function () {
-      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser() || isUserLockedNode(target)) {
+    scheduleStationTimer(function () {
+      if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched() || isUserLockedNode(target)) {
         if (onDone) onDone(false);
         return;
       }
       var clicked = clickExactStationOption(doc, stationCode);
       if (!clicked) {
-        // Retry once after 300ms for slower IRCTC API suggestions; never force invalid text
-        scheduleSafeTimer(function () {
-          if (!globalScope.__tatkalManualPaused && !wasRecentlyTouchedByUser()) {
-            clickExactStationOption(doc, stationCode);
+        scheduleStationTimer(function () {
+          var retryClicked = false;
+          if (!globalScope.__tatkalManualPaused && !wasStationOverlayRecentlyTouched()) {
+            retryClicked = clickExactStationOption(doc, stationCode);
           }
-          if (onDone) onDone(clicked);
+          if (onDone) onDone(retryClicked);
         }, 300);
       } else {
         if (onDone) onDone(true);
@@ -637,7 +676,7 @@
 
   function fillBetaStationCard(cardEl, valueStr, onDone) {
     var doc = cardEl.ownerDocument || document;
-    if (isUserLockedNode(cardEl) || wasRecentlyTouchedByUser()) {
+    if (isUserLockedNode(cardEl) || wasStationOverlayRecentlyTouched()) {
       if (onDone) onDone(false);
       return;
     }
@@ -653,6 +692,11 @@
       if (onDone) onDone(false);
       return;
     }
+    var cityPrefix = String(valueStr || "").split("-")[0].replace(/\(.*\)/, "").trim().toUpperCase();
+    if (cityPrefix.length >= 4 && cardText.indexOf(cityPrefix) !== -1) {
+      if (onDone) onDone(false);
+      return;
+    }
 
     if (cardEl.getAttribute("data-tatkal-ac-done") === stationCode) {
       if (onDone) onDone(false);
@@ -660,12 +704,11 @@
     }
     cardEl.setAttribute("data-tatkal-ac-done", stationCode);
 
-    // Click the card body (avoid clicking an inner Clear 'X' button directly if a label/span exists)
     var clickTarget = cardEl.querySelector("span, p, div") || cardEl;
     clickTarget.click();
 
-    scheduleSafeTimer(function () {
-      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser() || isUserLockedNode(cardEl)) {
+    scheduleStationTimer(function () {
+      if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched() || isUserLockedNode(cardEl)) {
         if (onDone) onDone(false);
         return;
       }
@@ -677,16 +720,16 @@
       try { searchInput.focus(); } catch (_err) {}
       setNativeInputValue(searchInput, stationCode);
 
-      scheduleSafeTimer(function () {
-        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+      scheduleStationTimer(function () {
+        if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched()) {
           if (onDone) onDone(false);
           return;
         }
         var picked = clickExactStationOption(doc, stationCode);
         if (!picked) {
-          scheduleSafeTimer(function () {
+          scheduleStationTimer(function () {
             var retryPicked = false;
-            if (!globalScope.__tatkalManualPaused && !wasRecentlyTouchedByUser()) {
+            if (!globalScope.__tatkalManualPaused && !wasStationOverlayRecentlyTouched()) {
               retryPicked = clickExactStationOption(doc, stationCode);
             }
             if (!retryPicked) {
@@ -701,14 +744,11 @@
     }, 280);
   }
 
-  /**
-   * Fills From -> To -> Boarding sequentially (one station at a time) so dropdowns/overlays never collide.
-   */
   function fillStationsSequentially(scope, config, selectors, report) {
     var tasks = [
-      { key: "src_station", value: config.srcStation },
-      { key: "dst_station", value: config.dstStation },
-      { key: "boarding_station", value: config.boardingStation }
+      { key: "src_station", value: config.srcStation, labelRegex: /^from\b/i, oppRegex: /\bto\b|destination/i },
+      { key: "dst_station", value: config.dstStation, labelRegex: /^to\b/i, oppRegex: /\bfrom\b|origin/i },
+      { key: "boarding_station", value: config.boardingStation, labelRegex: /^boarding\b/i, oppRegex: null }
     ];
 
     var claimedNodes = [];
@@ -736,12 +776,12 @@
       return;
     }
 
-    if (globalScope.__tatkalStationQueueRunning) return;
+    if (globalScope.__tatkalStationQueueRunning || wasStationOverlayRecentlyTouched()) return;
     globalScope.__tatkalStationQueueRunning = true;
 
     var idx = 0;
     function processNext() {
-      if (idx >= tasks.length || globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+      if (idx >= tasks.length || globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched()) {
         globalScope.__tatkalStationQueueRunning = false;
         return;
       }
@@ -763,7 +803,7 @@
         claimedNodes.push(node);
         if (inputNode !== node) claimedNodes.push(inputNode);
         var started = setClassicAutocompleteInput(inputNode, valStr, function () {
-          scheduleSafeTimer(processNext, 260);
+          scheduleStationTimer(processNext, 260);
         });
         if (!started) {
           processNext();
@@ -771,11 +811,11 @@
         return;
       }
 
-      var betaCard = findBetaStationCard(scope, item.key, claimedNodes);
+      var betaCard = findBetaFieldCard(scope, item.labelRegex, item.oppRegex, claimedNodes);
       if (betaCard) {
         claimedNodes.push(betaCard);
         fillBetaStationCard(betaCard, valStr, function () {
-          scheduleSafeTimer(processNext, 320);
+          scheduleStationTimer(processNext, 320);
         });
         return;
       }
@@ -784,6 +824,42 @@
     }
 
     processNext();
+  }
+
+  function fillBetaDateCardIfNeeded(scope, rawJourneyDate, report) {
+    if (globalScope.__TATKAL_SIMULATOR_MODE__ || !rawJourneyDate) return;
+    var match = String(rawJourneyDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return;
+
+    var year = match[1];
+    var monthIdx = parseInt(match[2], 10) - 1;
+    var dayNum = parseInt(match[3], 10);
+    var monthShort = MONTH_NAMES_SHORT[monthIdx] || "";
+    var expectedBeta = dayNum + " " + monthShort + " " + year;
+
+    var dateCard = findBetaFieldCard(scope, /^date\b/i, /from|to|quota/i, []);
+    if (!dateCard || isUserLockedNode(dateCard)) return;
+
+    var txt = (dateCard.innerText || dateCard.textContent || "").toLowerCase();
+    if (txt.indexOf(expectedBeta.toLowerCase()) !== -1) return;
+    if (dateCard.getAttribute("data-tatkal-date-done") === rawJourneyDate) return;
+    dateCard.setAttribute("data-tatkal-date-done", rawJourneyDate);
+
+    dateCard.click();
+    var doc = dateCard.ownerDocument || document;
+    setTimeout(function () {
+      var cells = doc.querySelectorAll("td, button, [role='gridcell'], span");
+      for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!isVisible(c)) continue;
+        var cTxt = (c.textContent || "").trim();
+        if (cTxt === String(dayNum) && !c.disabled && !/disabled/i.test(c.className || "")) {
+          c.click();
+          report.clickedActions.push("beta_date:" + rawJourneyDate);
+          break;
+        }
+      }
+    }, 280);
   }
 
   function setInputValue(el, rawValue, logicalKey) {
@@ -825,20 +901,7 @@
       return false;
     }
 
-    var proto =
-      tag === "textarea"
-        ? globalScope.HTMLTextAreaElement && globalScope.HTMLTextAreaElement.prototype
-        : globalScope.HTMLInputElement && globalScope.HTMLInputElement.prototype;
-
-    var descriptor = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
-    if (descriptor && typeof descriptor.set === "function") {
-      descriptor.set.call(target, valueStr);
-    } else {
-      target.value = valueStr;
-    }
-
-    target.setAttribute("data-autofilled", "true");
-    dispatchAngularEvents(target);
+    setNativeInputValue(target, valueStr);
     return true;
   }
 
@@ -932,11 +995,12 @@
     var doc = dropdownEl.ownerDocument || document;
     var matchAndClick = function () {
       var items = doc.querySelectorAll(
-        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option'], [role='option']"
+        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option'], [role='option'], .cdk-overlay-pane li, .cdk-overlay-pane button"
       );
       for (var k = 0; k < aliases.length; k++) {
         var alias = aliases[k];
         for (var i = 0; i < items.length; i++) {
+          if (!isVisible(items[i])) continue;
           var itemText = (items[i].textContent || "").trim().toLowerCase();
           if (itemText === alias || itemText.indexOf(alias) !== -1) {
             items[i].click();
@@ -953,7 +1017,7 @@
     }
 
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
-      scheduleSafeTimer(matchAndClick, 240);
+      setTimeout(matchAndClick, 240);
       return true;
     }
 
@@ -1007,46 +1071,162 @@
     }
   }
 
-  function openLoginModalIfNeeded(scope, config) {
+  function hasVisibleCaptchaOnPage(scope) {
+    var captchaSelectors = [
+      'app-captcha input',
+      'input[formcontrolname="captcha"]',
+      'input#captcha',
+      'input[placeholder*="Captcha" i]',
+      'input[name*="captcha" i]',
+      'img[src*="captcha" i]',
+      'iframe[src*="captcha" i]'
+    ];
+    for (var i = 0; i < captchaSelectors.length; i++) {
+      var els = scope.querySelectorAll(captchaSelectors[i]);
+      for (var j = 0; j < els.length; j++) {
+        if (isVisible(els[j])) return els[j];
+      }
+    }
+    return null;
+  }
+
+  function findVisibleLoginButton(scope, userInput, allowDisabled) {
+    var container = (userInput && userInput.closest && userInput.closest("form, [role='dialog'], app-login, .cdk-overlay-pane, section")) || scope;
+    var btns = container.querySelectorAll("button, input[type='submit']");
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      if (!isVisible(btn)) continue;
+      if (!allowDisabled && btn.disabled) continue;
+      var txt = (btn.textContent || btn.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+      if (!txt) continue;
+      if (/otp|forgot|register|sign\s*up|cancel|close|resend/.test(txt)) continue;
+      if (/^(sign\s*in|log\s*in|login|submit|continue|proceed|verify\s*&\s*login)$/.test(txt)) {
+        return btn;
+      }
+    }
+    return resolveField(scope, null, "login_submit");
+  }
+
+  function attemptBetaLoginSubmit(scope, userInput, passInput, report, attemptDelayMs) {
+    setTimeout(function () {
+      if (globalScope.__tatkalManualPaused) return;
+      if (hasVisibleCaptchaOnPage(scope)) return;
+      if (!userInput.value || !passInput.value) return;
+
+      var loginBtn = findVisibleLoginButton(scope, userInput, false);
+      if (loginBtn && !loginBtn.getAttribute("data-tatkal-login-submitted")) {
+        loginBtn.setAttribute("data-tatkal-login-submitted", "true");
+        loginBtn.click();
+        report.clickedActions.push("auto_submit_beta_login");
+      }
+    }, attemptDelayMs);
+  }
+
+  /**
+   * Opens IRCTC BETA login menu/modal via text button OR top-right user icon,
+   * fills credentials, and auto-clicks Login ONLY when no Captcha exists.
+   */
+  function handleBetaLogin(scope, config, selectors, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
     if (config.loginManually || !config.username || !config.password) return;
-
-    var userInput = resolveField(scope, null, "login_user");
-    var passInput = resolveField(scope, null, "login_pass");
-    if (userInput && passInput && isVisible(userInput)) {
-      return;
-    }
-
-    if (globalScope.__tatkalLoginTriggeredUrl === globalScope.location.href) {
-      return;
-    }
 
     var logoutCandidate = scope.querySelector('a[href*="logout" i], button[aria-label*="Logout" i]');
     if (logoutCandidate && isVisible(logoutCandidate)) {
       return;
     }
 
-    var loginButtons = scope.querySelectorAll(
-      'app-header a.loginText, a.loginText, button[aria-label*="Login" i], a[aria-label*="Login" i], app-header button[aria-label*="user" i], app-header .fa-user'
-    );
-    for (var i = 0; i < loginButtons.length; i++) {
-      var btn = loginButtons[i];
-      if (isVisible(btn)) {
-        globalScope.__tatkalLoginTriggeredUrl = globalScope.location.href;
-        btn.click();
-        return;
+    var userInput = resolveField(scope, selectors, "login_user");
+    var passInput = resolveField(scope, selectors, "login_pass");
+
+    // Step 1: If login fields aren't visible yet, open login menu / profile button automatically
+    if (!userInput || !passInput || !isVisible(userInput) || !isVisible(passInput)) {
+      var curHref = globalScope.location.href;
+
+      // Step 1A: Click explicit Login / Sign In button (e.g. inside drawer/menu opened by profile icon)
+      if (globalScope.__tatkalLoginBtnClickedUrl !== curHref) {
+        var loginBtns = scope.querySelectorAll(
+          'app-header a.loginText, a.loginText, button[aria-label*="Login" i], a[aria-label*="Login" i], [role="menu"] button, [role="menu"] a, .cdk-overlay-pane button, .cdk-overlay-pane a, [role="dialog"] button, [role="dialog"] a, nav button, nav a, header button, header a'
+        );
+        for (var i = 0; i < loginBtns.length; i++) {
+          var lb = loginBtns[i];
+          if (!isVisible(lb)) continue;
+          var lbTxt = (lb.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          var lbAria = (lb.getAttribute("aria-label") || "").trim().toLowerCase();
+          var isExplicitLogin =
+            /^(log\s*in|sign\s*in|login\s*\/\s*register)$/.test(lbTxt) ||
+            (/\blogin\b|\bsign\s*in\b/.test(lbAria) && !/logout/i.test(lbAria)) ||
+            (lb.className && typeof lb.className === "string" && lb.className.indexOf("loginText") !== -1);
+          if (isExplicitLogin) {
+            globalScope.__tatkalLoginBtnClickedUrl = curHref;
+            lb.click();
+            report.clickedActions.push("open_login_btn");
+            return;
+          }
+        }
       }
+
+      // Step 1B: IRCTC BETA mobile header: circular white profile icon button on top right
+      if (globalScope.__tatkalBetaProfileClickedUrl !== curHref) {
+        var headerBtns = scope.querySelectorAll(
+          "header button, header a, app-header button, app-header a, nav button, nav a, [class*='header'] button, [class*='navbar'] button"
+        );
+        var winW = globalScope.innerWidth || 380;
+        for (var h = 0; h < headerBtns.length; h++) {
+          var hb = headerBtns[h];
+          if (!isVisible(hb)) continue;
+          var hAria = ((hb.getAttribute("aria-label") || "") + " " + (hb.getAttribute("title") || "")).toLowerCase();
+          if (/close|clear|menu|hamburger|search|language|font|minus|plus/.test(hAria)) continue;
+          var r = hb.getBoundingClientRect();
+          if (r.top >= 0 && r.top <= 240 && r.right >= winW * 0.72 && r.width >= 24 && r.width <= 72 && r.height >= 24 && r.height <= 72) {
+            globalScope.__tatkalBetaProfileClickedUrl = curHref;
+            hb.click();
+            report.clickedActions.push("open_beta_profile_icon");
+            setTimeout(function () {
+              if (!globalScope.__tatkalManualPaused) {
+                handleBetaLogin(scope, config, selectors, report);
+              }
+            }, 350);
+            return;
+          }
+        }
+      }
+      return;
     }
 
-    var allClickables = scope.querySelectorAll("header button, header a, nav button, nav a, app-header a, app-header button");
-    for (var j = 0; j < allClickables.length; j++) {
-      var c = allClickables[j];
-      var txt = (c.textContent || "").trim().toLowerCase();
-      if ((txt === "login" || txt === "sign in") && isVisible(c)) {
-        globalScope.__tatkalLoginTriggeredUrl = globalScope.location.href;
-        c.click();
+    // Step 2: Fill Username & Password
+    var filledCreds = false;
+    if (!isUserLockedNode(userInput) && userInput.value !== config.username) {
+      setNativeInputValue(userInput, String(config.username));
+      report.filledFields.push("login_user");
+      filledCreds = true;
+    }
+    if (!isUserLockedNode(passInput) && passInput.value !== config.password) {
+      setNativeInputValue(passInput, String(config.password));
+      report.filledFields.push("login_pass");
+      filledCreds = true;
+    }
+
+    // Step 3: Check Captcha — if Captcha exists, focus it for manual entry; if NO Captcha exists, auto-submit Login
+    var visibleCaptcha = hasVisibleCaptchaOnPage(scope);
+    if (visibleCaptcha) {
+      if (
+        visibleCaptcha.tagName &&
+        visibleCaptcha.tagName.toLowerCase() === "input" &&
+        !visibleCaptcha.value &&
+        document.activeElement !== visibleCaptcha
+      ) {
+        try { visibleCaptcha.focus(); } catch (_err) {}
+      }
+      return;
+    }
+
+    if (userInput.value && passInput.value) {
+      var immediateBtn = findVisibleLoginButton(scope, userInput, false);
+      if (immediateBtn && immediateBtn.getAttribute("data-tatkal-login-submitted")) {
         return;
       }
+      attemptBetaLoginSubmit(scope, userInput, passInput, report, filledCreds ? 380 : 180);
+      attemptBetaLoginSubmit(scope, userInput, passInput, report, 820);
     }
   }
 
@@ -1056,15 +1236,18 @@
     var targetClass = String(config.travelClass || "").trim().toUpperCase();
     if (!targetTrain || !targetClass) return;
 
-    var trainCards = scope.querySelectorAll("app-train-avl-enq, .train-card, [class*='train-list'] > div");
+    var trainCards = scope.querySelectorAll("app-train-avl-enq, .train-card, [class*='train-list'] > div, [class*='train'] > div");
     if (!trainCards || trainCards.length === 0) return;
 
     var matchedCard = null;
+    var trainRegex = new RegExp("\\b" + targetTrain + "\\b");
     for (var i = 0; i < trainCards.length; i++) {
       var card = trainCards[i];
       if (!isVisible(card)) continue;
+      var rect = card.getBoundingClientRect();
+      if (rect.height < 60 || rect.height > 600) continue;
       var cardText = (card.textContent || "").replace(/\s+/g, " ");
-      if (cardText.indexOf(targetTrain) !== -1) {
+      if (trainRegex.test(cardText) && cardText.length < 900) {
         matchedCard = card;
         break;
       }
@@ -1086,7 +1269,7 @@
         var strong = tile.querySelector("strong");
         var tileTxt = (strong ? strong.textContent : tile.textContent || "").trim().toUpperCase();
         var classRegex = new RegExp("\\b" + targetClass + "\\b");
-        if (classRegex.test(tileTxt) && tileTxt.length <= 28) {
+        if (classRegex.test(tileTxt) && tileTxt.length <= 32) {
           matchedCard.setAttribute("data-tatkal-cls-clicked", targetClass);
           tile.click();
           report.clickedActions.push("select_train_class:" + targetTrain + "_" + targetClass);
@@ -1095,7 +1278,7 @@
       }
     }
 
-    var avlCells = matchedCard.querySelectorAll(".pre-avl");
+    var avlCells = matchedCard.querySelectorAll(".pre-avl, [class*='avl'], [class*='seat']");
     if (avlCells.length > 0 && !matchedCard.getAttribute("data-tatkal-book-clicked")) {
       var chosenCell = null;
       for (var a = 0; a < avlCells.length; a++) {
@@ -1111,9 +1294,10 @@
         chosenCell.click();
         var bookBtn = matchedCard.querySelector("button.btnDefault.train_Search:not(.disable-book)");
         if (!bookBtn) {
-          var cardBtns = matchedCard.querySelectorAll("button");
+          var cardBtns = matchedCard.querySelectorAll("button, a, [role='button']");
           for (var b = 0; b < cardBtns.length; b++) {
-            if (/book\s*now/i.test(cardBtns[b].textContent || "") && !cardBtns[b].disabled) {
+            var bTxt = (cardBtns[b].textContent || "").replace(/\s+/g, " ").trim();
+            if (/^book(\s*now)?$/i.test(bTxt) && !cardBtns[b].disabled && isVisible(cardBtns[b])) {
               bookBtn = cardBtns[b];
               break;
             }
@@ -1121,20 +1305,195 @@
         }
         if (bookBtn && isVisible(bookBtn)) {
           matchedCard.setAttribute("data-tatkal-book-clicked", "true");
-          scheduleSafeTimer(function () {
-            bookBtn.click();
-          }, 150);
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && !bookBtn.disabled && isVisible(bookBtn)) {
+              bookBtn.click();
+            }
+          }, 220);
           report.clickedActions.push("click_train_book_now");
         }
       }
     }
   }
 
+  /**
+   * Handles IRCTC BETA's "Add passenger" bottom-sheet/modal (from screenshot:
+   * Saved passengers / New passenger tabs -> Full name as per govt ID | Age | Gender pills | Berth preference pills | Add passenger button).
+   */
+  function handleBetaPassengerModal(scope, config, report) {
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) return false;
+    var passengers = Array.isArray(config.passengers) ? config.passengers : [];
+    if (passengers.length === 0) return false;
+
+    var idx = globalScope.__tatkalBetaPaxIndex || 0;
+    if (idx >= passengers.length) return false;
+
+    // Detect if Add passenger modal is already open (New passenger tab active or Saved passengers tab active)
+    var nameInput = queryFirst(
+      scope,
+      'input[placeholder*="Full Name" i], input[placeholder*="Govt" i]',
+      []
+    );
+
+    // If modal is open on "Saved passengers" tab by default, switch to "New passenger" tab first!
+    if (!nameInput || !isVisible(nameInput)) {
+      var tabs = scope.querySelectorAll("button, a, [role='tab'], div[tabindex], span");
+      for (var t = 0; t < tabs.length; t++) {
+        var tab = tabs[t];
+        if (!isVisible(tab)) continue;
+        var tabTxt = (tab.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (tabTxt === "new passenger") {
+          var lastTabTs = Number(tab.getAttribute("data-tatkal-tab-ts") || "0");
+          if (Date.now() - lastTabTs > 1200) {
+            tab.setAttribute("data-tatkal-tab-ts", String(Date.now()));
+            tab.click();
+            report.clickedActions.push("beta_select_new_passenger_tab");
+            setTimeout(function () {
+              if (!globalScope.__tatkalManualPaused) {
+                handleBetaPassengerModal(scope, config, report);
+              }
+            }, 220);
+          }
+          return true;
+        }
+      }
+
+      if (scope.querySelector("app-passenger input[formcontrolname='passengerName']")) {
+        return false; // classic nget layout -> let fillPassengers handle
+      }
+
+      var pageBtns = scope.querySelectorAll("button, a, div[role='button']");
+      for (var i = 0; i < pageBtns.length; i++) {
+        var btn = pageBtns[i];
+        if (!isVisible(btn)) continue;
+        var bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (/^(\+\s*)?add\s*new\s*passenger$|^(\+\s*)?add\s*passenger$/.test(bTxt)) {
+          if (!btn.getAttribute("data-tatkal-open-ts") || Date.now() - Number(btn.getAttribute("data-tatkal-open-ts")) > 1600) {
+            btn.setAttribute("data-tatkal-open-ts", String(Date.now()));
+            btn.click();
+            report.clickedActions.push("beta_open_add_passenger_modal");
+            setTimeout(function () {
+              if (!globalScope.__tatkalManualPaused) {
+                handleBetaPassengerModal(scope, config, report);
+              }
+            }, 320);
+          }
+          return true;
+        }
+      }
+      return false;
+    }
+
+    var modalRoot = nameInput.closest(
+      "[role='dialog'], .cdk-overlay-pane, .modal, mat-bottom-sheet-container, [class*='bottom-sheet'], [class*='sheet'], form"
+    );
+    var modalScope = modalRoot && modalRoot.querySelector && modalRoot.querySelector("button") ? modalRoot : scope;
+
+    var pax = passengers[idx] || {};
+
+    if (!isUserLockedNode(nameInput) && pax.name && nameInput.value !== pax.name) {
+      setNativeInputValue(nameInput, String(pax.name));
+      report.filledFields.push("beta_psgn_name[" + idx + "]");
+    }
+
+    var ageInput = findSmartFieldByHint(modalScope, "psgn_age", [nameInput]) ||
+      findSmartFieldByHint(scope, "psgn_age", [nameInput]);
+    if (!ageInput) {
+      var allModalInputs = modalScope.querySelectorAll("input");
+      for (var k = 0; k < allModalInputs.length; k++) {
+        var inp = allModalInputs[k];
+        if (inp === nameInput || !isVisible(inp)) continue;
+        var inpType = (inp.getAttribute("type") || "").toLowerCase();
+        if (inpType === "number" || inpType === "tel" || inpType === "text" || inp.inputMode === "numeric") {
+          ageInput = inp;
+          break;
+        }
+      }
+    }
+    if (ageInput && pax.age !== undefined && !isUserLockedNode(ageInput) && String(ageInput.value) !== String(pax.age)) {
+      setNativeInputValue(ageInput, String(pax.age));
+      report.filledFields.push("beta_psgn_age[" + idx + "]");
+    }
+
+    var clickables = modalScope.querySelectorAll("button, [role='button'], label, span");
+
+    // Gender pill buttons: Male / Female / Transgender (click once per passenger index)
+    if (nameInput.getAttribute("data-tatkal-gender-idx") !== String(idx)) {
+      var genderAliases = GENDER_PILL_MAP[String(pax.gender || "M").toUpperCase()] || ["male"];
+      for (var g = 0; g < clickables.length; g++) {
+        var gEl = clickables[g];
+        if (!isVisible(gEl)) continue;
+        var gTxt = (gEl.textContent || "").replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (genderAliases.indexOf(gTxt) !== -1) {
+          nameInput.setAttribute("data-tatkal-gender-idx", String(idx));
+          gEl.click();
+          report.clickedActions.push("beta_psgn_gender:" + gTxt);
+          break;
+        }
+      }
+    }
+
+    // Berth preference pill buttons (click once per passenger index)
+    if (nameInput.getAttribute("data-tatkal-berth-idx") !== String(idx)) {
+      var berthCode = String(pax.berth || "").toUpperCase();
+      var berthAliases = BERTH_PILL_MAP[berthCode] || [berthCode.toLowerCase()];
+      for (var ba = 0; ba < berthAliases.length; ba++) {
+        var alias = berthAliases[ba];
+        if (!alias) continue;
+        var matchedBerth = false;
+        for (var b = 0; b < clickables.length; b++) {
+          var bEl = clickables[b];
+          if (!isVisible(bEl)) continue;
+          var bTxt = (bEl.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (bTxt === alias) {
+            nameInput.setAttribute("data-tatkal-berth-idx", String(idx));
+            bEl.click();
+            report.clickedActions.push("beta_psgn_berth:" + alias);
+            matchedBerth = true;
+            break;
+          }
+        }
+        if (matchedBerth) break;
+      }
+    }
+
+    // Submit the "Add passenger" modal button if Name & Age are valid (guard by idx + timestamp)
+    var lastSubmitIdx = nameInput.getAttribute("data-tatkal-submitted-idx");
+    if (nameInput.value && ageInput && ageInput.value && lastSubmitIdx !== String(idx)) {
+      var submitBtns = modalScope.querySelectorAll("button");
+      for (var sb = submitBtns.length - 1; sb >= 0; sb--) {
+        var sBtn = submitBtns[sb];
+        if (!isVisible(sBtn) || sBtn.disabled) continue;
+        var sTxt = (sBtn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (/^add\s*passenger$/.test(sTxt)) {
+          nameInput.setAttribute("data-tatkal-submitted-idx", String(idx));
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && !sBtn.disabled && isVisible(sBtn)) {
+              globalScope.__tatkalBetaPaxIndex = idx + 1;
+              sBtn.click();
+              if (idx + 1 < passengers.length) {
+                setTimeout(function () {
+                  if (!globalScope.__tatkalManualPaused) {
+                    handleBetaPassengerModal(scope, config, report);
+                  }
+                }, 780);
+              }
+            }
+          }, 280);
+          report.clickedActions.push("beta_submit_passenger[" + idx + "]");
+          break;
+        }
+      }
+    }
+
+    return true;
+  }
+
   function applyPassengerExtras(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
 
-    var psgnSection = scope.querySelector("app-passenger-input");
-    if (!psgnSection || isUserLockedNode(psgnSection)) return;
+    var psgnSection = scope.querySelector("app-passenger-input") || scope;
+    if (isUserLockedNode(psgnSection)) return;
 
     var insRadios = psgnSection.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]');
     for (var i = 0; i < insRadios.length; i++) {
@@ -1247,6 +1606,10 @@
     var passengers = Array.isArray(config.passengers) ? config.passengers : [];
     if (passengers.length === 0) return;
 
+    if (handleBetaPassengerModal(scope, config, report)) {
+      return;
+    }
+
     var nameNodes = resolveAllFields(scope, selectors, "psgn_name");
     if (nameNodes.length === 0) return;
 
@@ -1254,11 +1617,11 @@
     if (missingRows > 0) {
       var clicksRemaining = missingRows;
       var stepAddRow = function () {
-        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) return;
+        if (globalScope.__tatkalManualPaused) return;
         if (clicksRemaining > 0 && clickAddPassengerButton(scope, selectors)) {
           report.clickedActions.push("add_psgn_btn");
           clicksRemaining--;
-          scheduleSafeTimer(stepAddRow, 160);
+          setTimeout(stepAddRow, 160);
         } else {
           applyPassengerValues(scope, passengers, selectors, report);
         }
@@ -1311,11 +1674,11 @@
     if (missingRows > 0) {
       var remaining = missingRows;
       var stepChild = function () {
-        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) return;
+        if (globalScope.__tatkalManualPaused) return;
         if (remaining > 0 && clickAddChildButton(scope, selectors)) {
           report.clickedActions.push("add_child_btn");
           remaining--;
-          scheduleSafeTimer(stepChild, 160);
+          setTimeout(stepChild, 160);
         } else {
           applyChildValues(scope, children, selectors, report);
         }
@@ -1380,13 +1743,17 @@
 
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
       ensureSpaObserver(scope);
+      if (globalScope.__tatkalLastHref !== globalScope.location.href) {
+        globalScope.__tatkalLastHref = globalScope.location.href;
+        globalScope.__tatkalBetaPaxIndex = 0;
+      }
     }
 
-    if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+    if (globalScope.__tatkalManualPaused) {
       return {
         filledFields: [],
         clickedActions: [],
-        skippedKeys: ["manual_mode_or_user_touch"]
+        skippedKeys: ["paused_manual"]
       };
     }
 
@@ -1397,14 +1764,12 @@
     };
 
     dismissIrctcPopups(scope, report);
-    openLoginModalIfNeeded(scope, config);
+    handleBetaLogin(scope, config, selectors, report);
 
     var dateNode = resolveField(scope, selectors, "journey_date");
     var formattedJourneyDate = formatDateForInput(config.journeyDate, dateNode);
 
     var scalarMappings = [
-      { key: "login_user", value: config.loginManually ? "" : config.username },
-      { key: "login_pass", value: config.loginManually ? "" : config.password },
       { key: "security_ans", value: config.securityAnswer },
       { key: "journey_date", value: formattedJourneyDate },
       { key: "train_no", value: config.trainNumber },
@@ -1414,6 +1779,13 @@
       { key: "payment_method", value: config.upiApp || config.paymentMode },
       { key: "upi_vpa", value: config.upiVpa }
     ];
+
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
+      scalarMappings.unshift(
+        { key: "login_user", value: config.loginManually ? "" : config.username },
+        { key: "login_pass", value: config.loginManually ? "" : config.password }
+      );
+    }
 
     for (var i = 0; i < scalarMappings.length; i++) {
       var item = scalarMappings[i];
@@ -1426,11 +1798,21 @@
       if (node && setInputValue(node, item.value, item.key)) {
         report.filledFields.push(item.key);
       } else {
+        if (item.key === "quota_select") {
+          var quotaCard = findBetaFieldCard(scope, /^quota\b/i, /from|to|date|concession/i, []);
+          if (quotaCard && setPrimeDropdownValue(quotaCard, String(item.value), "quota_select")) {
+            report.filledFields.push("quota_select");
+            continue;
+          }
+        }
         report.skippedKeys.push(item.key);
       }
     }
 
-    // Sequential From -> To -> Boarding station filling (never collides on IRCTC BETA)
+    if (!dateNode || dateNode.tagName.toLowerCase() !== "input") {
+      fillBetaDateCardIfNeeded(scope, config.journeyDate, report);
+    }
+
     fillStationsSequentially(scope, config, selectors, report);
 
     var upgradeNode = resolveField(scope, selectors, "auto_upgrade_chk");
@@ -1445,19 +1827,6 @@
       if (setCheckboxValue(confirmNode, config.bookOnlyConfirm)) {
         report.filledFields.push("confirm_berth_chk");
       }
-    }
-
-    var captchaEl = resolveField(scope, selectors, "login_captcha");
-    if (
-      captchaEl &&
-      !captchaEl.value &&
-      !wasRecentlyTouchedByUser() &&
-      document.activeElement !== captchaEl &&
-      (!document.activeElement || document.activeElement === document.body)
-    ) {
-      try {
-        captchaEl.focus();
-      } catch (_err) {}
     }
 
     fillPassengers(scope, config, selectors, report);
@@ -1488,19 +1857,6 @@
     return false;
   }
 
-  function markUserTouchedElement(target) {
-    if (!target || !target.setAttribute) return;
-    target.setAttribute("data-user-edited", "true");
-    try {
-      var wrapper =
-        target.closest &&
-        target.closest("p-autocomplete, p-dropdown, p-calendar, .form-group, .field, .p-field, [formcontrolname], [role='button'], button");
-      if (wrapper && wrapper.setAttribute) {
-        wrapper.setAttribute("data-user-edited", "true");
-      }
-    } catch (_err) {}
-  }
-
   function ensureSpaObserver(scope) {
     if (globalScope.__tatkalSpaObserverInstalled) return;
     var targetNode = (scope && scope.body) || document.body;
@@ -1508,26 +1864,52 @@
 
     globalScope.__tatkalSpaObserverInstalled = true;
 
-    var userTouchEvents = ["touchstart", "pointerdown", "mousedown", "focusin", "keydown", "input"];
-    for (var e = 0; e < userTouchEvents.length; e++) {
+    // Only lock the specific input/select/textarea user actually edits (NEVER pause autofill when clicking navigation/modal buttons)
+    var editEvents = ["input", "change", "keydown"];
+    for (var e = 0; e < editEvents.length; e++) {
       targetNode.addEventListener(
-        userTouchEvents[e],
+        editEvents[e],
         function (ev) {
-          if (ev && ev.isTrusted) {
-            globalScope.__tatkalLastUserTouchAt = Date.now();
-            cancelPendingStationQueue();
-            markUserTouchedElement(ev.target);
+          if (!ev || !ev.isTrusted || !ev.target) return;
+          var tag = ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "select" || tag === "textarea") {
+            ev.target.setAttribute("data-user-edited", "true");
+            var sig = ((ev.target.getAttribute("placeholder") || "") + " " + (ev.target.getAttribute("aria-label") || "")).toLowerCase();
+            if (/station|search|from|to/.test(sig)) {
+              globalScope.__tatkalLastStationTouchAt = Date.now();
+              cancelPendingStationQueue();
+            }
           }
         },
         true
       );
     }
 
+    targetNode.addEventListener(
+      "touchstart",
+      function (ev) {
+        if (!ev || !ev.isTrusted || !ev.target) return;
+        var tag = ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "select" || tag === "textarea") {
+          ev.target.setAttribute("data-user-edited", "true");
+          return;
+        }
+        var card = ev.target.closest && ev.target.closest("div, [role='button']");
+        if (card) {
+          var txt = (card.innerText || "").replace(/\s+/g, " ").trim();
+          if (/^(from|to|date|quota)\b/i.test(txt) && txt.length < 90) {
+            card.setAttribute("data-user-edited", "true");
+            globalScope.__tatkalLastStationTouchAt = Date.now();
+            cancelPendingStationQueue();
+          }
+        }
+      },
+      true
+    );
+
     var debounceTimer = null;
     var observer = new MutationObserver(function (mutations) {
-      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
-        return;
-      }
+      if (globalScope.__tatkalManualPaused) return;
       var hasAddedNodes = false;
       for (var i = 0; i < mutations.length; i++) {
         if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
@@ -1539,9 +1921,7 @@
 
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(function () {
-        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
-          return;
-        }
+        if (globalScope.__tatkalManualPaused) return;
         if (globalScope.__tatkalLastConfig && globalScope.__tatkalLastSelectors) {
           runAutoFill(
             globalScope.__tatkalLastConfig,
@@ -1549,7 +1929,7 @@
             document
           );
         }
-      }, 360);
+      }, 320);
     });
 
     observer.observe(targetNode, { childList: true, subtree: true });
