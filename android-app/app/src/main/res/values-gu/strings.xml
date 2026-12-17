@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">તત્કાલઓટો</string>
-    <string name="tab_website">વેબસાઇટ</string>
+    <string name="tab_website">IRCTC બીટા</string>
     <string name="tab_railconnect">રેલ કનેક્ટ</string>
-    <string name="tab_beta_web">બીટા વેબ</string>
+    <string name="tab_beta_web">બીટા ટૂલ્સ</string>
     <string name="btn_book_now">બુક કરો</string>
     <string name="btn_auto_scan">ઓટો-સ્કેન</string>
     <string name="btn_view_selectors">સિલેક્ટર્સ જુઓ</string>

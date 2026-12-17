@@ -81,11 +81,6 @@
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tab_railconnect" />
-
-                <com.google.android.material.tabs.TabItem
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
                     android:text="@string/tab_beta_web" />
             </com.google.android.material.tabs.TabLayout>
         </com.google.android.material.appbar.AppBarLayout>
@@ -356,17 +351,20 @@
                                 android:textColor="#E2E8F0"
                                 android:textSize="13sp" />
 
-                            <EditText
+                            <AutoCompleteTextView
                                 android:id="@+id/etSrcStation"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:background="@drawable/bg_dark_input"
-                                android:hint="GWALIOR JN. - GWL"
+                                android:completionThreshold="2"
+                                android:dropDownHeight="240dp"
+                                android:hint="Type city or code (e.g. NDLS)"
                                 android:inputType="textCapCharacters"
                                 android:minHeight="44dp"
                                 android:paddingHorizontal="14dp"
                                 android:paddingVertical="10dp"
+                                android:popupBackground="#141422"
                                 android:textColor="#FFFFFF"
                                 android:textColorHint="#64748B"
                                 android:textSize="14sp" />
@@ -396,16 +394,19 @@
                                     android:src="@drawable/ic_swap_vert" />
                             </LinearLayout>
 
-                            <EditText
+                            <AutoCompleteTextView
                                 android:id="@+id/etDstStation"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/bg_dark_input"
-                                android:hint="MORENA - MRA"
+                                android:completionThreshold="2"
+                                android:dropDownHeight="240dp"
+                                android:hint="Type city or code (e.g. MATHURA / MTJ)"
                                 android:inputType="textCapCharacters"
                                 android:minHeight="44dp"
                                 android:paddingHorizontal="14dp"
                                 android:paddingVertical="10dp"
+                                android:popupBackground="#141422"
                                 android:textColor="#FFFFFF"
                                 android:textColorHint="#64748B"
                                 android:textSize="14sp" />
@@ -532,17 +533,20 @@
                                 android:textColor="#E2E8F0"
                                 android:textSize="13sp" />
 
-                            <EditText
+                            <AutoCompleteTextView
                                 android:id="@+id/etBoardingStation"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
                                 android:background="@drawable/bg_dark_input"
-                                android:hint="Optional"
+                                android:completionThreshold="2"
+                                android:dropDownHeight="220dp"
+                                android:hint="Optional (Type city or code)"
                                 android:inputType="textCapCharacters"
                                 android:minHeight="44dp"
                                 android:paddingHorizontal="14dp"
                                 android:paddingVertical="10dp"
+                                android:popupBackground="#141422"
                                 android:textColor="#FFFFFF"
                                 android:textColorHint="#64748B"
                                 android:textSize="14sp" />
@@ -835,98 +839,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Tab 2: RAILCONNECT Helper & Language -->
-        <ScrollView
-            android:id="@+id/railConnectContainer"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:padding="16dp"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_dark_card"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="IRCTC Rail Connect Accessibility"
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvRailConnectSummary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:textColor="#CBD5E1"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAccessibilitySettings"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:backgroundTint="#7C3AED"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="46dp"
-                        android:text="Enable Rail Connect Helper"
-                        android:textAllCaps="false"
-                        android:textColor="#FFFFFF" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnLaunchRailConnect"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="46dp"
-                        android:text="Launch IRCTC Rail Connect App"
-                        android:textAllCaps="false"
-                        android:textColor="#E2E8F0"
-                        app:strokeColor="#6D28D9" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:background="@drawable/bg_dark_card"
-                    android:orientation="vertical"
-                    android:padding="16dp">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="App Language"
-                        android:textColor="#FFFFFF"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <Spinner
-                        android:id="@+id/spinnerLanguage"
-                        android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="10dp"
-                        android:background="@drawable/bg_dark_input" />
-                </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- Tab 3: BETA WEB & Rail Tools -->
+        <!-- Tab 2: BETA TOOLS & IST Windows (IRCTC BETA Only) -->
         <ScrollView
             android:id="@+id/betaWebContainer"
             android:layout_width="match_parent"
@@ -960,7 +873,7 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minHeight="48dp"
-                    android:text="Open IRCTC eTicket WebView"
+                    android:text="Open IRCTC BETA Website"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF" />
 
@@ -973,21 +886,7 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minHeight="46dp"
-                    android:text="Check PNR Status"
-                    android:textAllCaps="false"
-                    android:textColor="#E2E8F0"
-                    app:strokeColor="#4C1D95" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnLiveTrainStatus"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="46dp"
-                    android:text="Live Train Running Status (NTES)"
+                    android:text="Check PNR Status on IRCTC BETA"
                     android:textAllCaps="false"
                     android:textColor="#E2E8F0"
                     app:strokeColor="#4C1D95" />
@@ -1001,10 +900,34 @@
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minHeight="46dp"
-                    android:text="Seat Availability &amp; Fare Enquiry"
+                    android:text="Online Train Search &amp; Fares"
                     android:textAllCaps="false"
                     android:textColor="#E2E8F0"
                     app:strokeColor="#4C1D95" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_dark_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="App Language"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <Spinner
+                        android:id="@+id/spinnerLanguage"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_dark_input" />
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
@@ -1112,15 +1035,40 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvTrainFetchNote"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingHorizontal="14dp"
-            android:paddingTop="6dp"
-            android:text="Tap any train class card to fill Train No &amp; Class"
-            android:textColor="#94A3B8"
-            android:textSize="12sp" />
+            android:paddingTop="6dp">
+
+            <TextView
+                android:id="@+id/tvTrainFetchNote"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Tap any train class card to fill Train No &amp; Class"
+                android:textColor="#94A3B8"
+                android:textSize="12sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRetryTrainSearch"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="32dp"
+                android:paddingHorizontal="10dp"
+                android:text="Retry Online"
+                android:textAllCaps="false"
+                android:textColor="#C4B5FD"
+                android:textSize="11sp"
+                android:visibility="gone"
+                app:strokeColor="#6D28D9" />
+        </LinearLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progressTrainSearch"
@@ -1197,6 +1145,24 @@
                     android:textColor="#CBD5E1"
                     android:textSize="12sp" />
             </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnToggleAutoFill"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="4dp"
+                android:backgroundTint="#7C3AED"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="34dp"
+                android:paddingHorizontal="10dp"
+                android:text="AUTO"
+                android:textAllCaps="true"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:cornerRadius="16dp" />
 
             <ImageButton
                 android:id="@+id/btnWebMoreMenu"

@@ -51,24 +51,14 @@ function computeIstCountdown(): CountdownParts {
 
 const OFFICIAL_PORTALS = [
   {
-    title: 'IRCTC eTicket Train Search (Primary Portal)',
-    description: 'Launches the active IRCTC eTicket portal with Auto-Scan, Auto-Fill, and Save from Website.',
+    title: 'IRCTC BETA Train Search (Primary Portal)',
+    description: 'Launches https://www.irctc.co.in/eticket/train-search inside the Android WebView with touch-safe Auto-Fill & Manual toggle.',
     url: 'https://www.irctc.co.in/eticket/train-search',
   },
   {
-    title: 'PNR Status Enquiry',
-    description: 'Opens official Indian Railways PNR status check inside the APK WebView.',
-    url: 'https://www.indianrail.gov.in/enquiry/PNR/PnrEnquiry.html',
-  },
-  {
-    title: 'Live Train Running Status (NTES)',
-    description: 'Opens National Train Enquiry System for live train tracking and platform info.',
-    url: 'https://enquiry.indianrail.gov.in/mntes/',
-  },
-  {
-    title: 'Seat Availability & Fare Enquiry',
-    description: 'Checks class-wise Tatkal & General availability between origin and destination.',
-    url: 'https://www.indianrail.gov.in/enquiry/SEAT/SeatAvailability.html',
+    title: 'IRCTC BETA Login & Bookings',
+    description: 'Opens IRCTC BETA portal for login, PNR check, and Tatkal booking flow.',
+    url: 'https://www.irctc.co.in/eticket/auth/login',
   },
 ];
 

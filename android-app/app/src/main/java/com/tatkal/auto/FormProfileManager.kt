@@ -275,14 +275,69 @@ class FormProfileManager(context: Context) {
 
     fun extractStationCode(raw: String): String {
         val trimmed = raw.trim().uppercase()
+        if (trimmed.isEmpty()) return ""
+
+        // Handle formats like "MATHURA JN - MTJ" or "NEW DELHI - NDLS (NEW ...)"
         if (trimmed.contains(" - ")) {
             val parts = trimmed.split(" - ")
             val first = parts.first().trim()
-            val last = parts.last().trim()
-            return if (last.length in 2..5 && !last.contains(" ")) last else first
+            val afterDash = parts.last().trim()
+                .substringBefore("(")
+                .trim()
+                .split(Regex("\\s+"))
+                .firstOrNull()
+                .orEmpty()
+            if (afterDash.matches(Regex("^[A-Z0-9]{2,5}$"))) return afterDash
+            if (first.matches(Regex("^[A-Z0-9]{2,5}$"))) return first
         }
-        return trimmed.take(6)
+
+        val parenMatch = Regex("\\(([A-Z0-9]{2,5})\\)").find(trimmed)
+        if (parenMatch != null) {
+            return parenMatch.groupValues[1]
+        }
+
+        if (trimmed.matches(Regex("^[A-Z0-9]{2,5}$"))) {
+            return trimmed
+        }
+
+        return KNOWN_STATION_NAME_CODES[trimmed] ?: trimmed
     }
+
+    private val KNOWN_STATION_NAME_CODES = mapOf(
+        "MATHURA" to "MTJ",
+        "MATHURA JN" to "MTJ",
+        "NEW DELHI" to "NDLS",
+        "DELHI" to "DLI",
+        "HAZRAT NIZAMUDDIN" to "NZM",
+        "ANAND VIHAR" to "ANVT",
+        "GWALIOR" to "GWL",
+        "GWALIOR JN" to "GWL",
+        "MORENA" to "MRA",
+        "AGRA" to "AGC",
+        "AGRA CANTT" to "AGC",
+        "JHANSI" to "VGLJ",
+        "BHOPAL" to "BPL",
+        "RANI KAMALAPATI" to "RKMP",
+        "MUMBAI" to "CSMT",
+        "MUMBAI CENTRAL" to "MMCT",
+        "PUNE" to "PUNE",
+        "LUCKNOW" to "LKO",
+        "KANPUR" to "CNB",
+        "VARANASI" to "BSB",
+        "PATNA" to "PNBE",
+        "HOWRAH" to "HWH",
+        "KOLKATA" to "KOAA",
+        "CHENNAI" to "MAS",
+        "BENGALURU" to "SBC",
+        "BANGALORE" to "SBC",
+        "HYDERABAD" to "SC",
+        "JAIPUR" to "JP",
+        "AHMEDABAD" to "ADI",
+        "SURAT" to "ST",
+        "INDORE" to "INDB",
+        "CHANDIGARH" to "CDG",
+        "NAGPUR" to "NGP"
+    )
 
     private fun normalizeQuota(raw: String): String {
         val u = raw.uppercase()

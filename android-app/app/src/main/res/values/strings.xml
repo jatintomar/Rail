@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TatkalAuto</string>
-    <string name="tab_website">WEBSITE</string>
+    <string name="tab_website">IRCTC BETA</string>
     <string name="tab_railconnect">RAILCONNECT</string>
-    <string name="tab_beta_web">BETA WEB</string>
+    <string name="tab_beta_web">BETA TOOLS</string>
     <string name="btn_book_now">Book Now</string>
     <string name="btn_auto_scan">Auto-Scan</string>
     <string name="btn_view_selectors">View Selectors</string>

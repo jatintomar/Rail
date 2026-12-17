@@ -9,8 +9,9 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +21,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
@@ -44,6 +46,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -62,7 +65,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnManageFormLock: ImageButton
 
     private lateinit var websiteTabContainer: LinearLayout
-    private lateinit var railConnectContainer: ScrollView
     private lateinit var betaWebContainer: ScrollView
 
     private lateinit var lockGateContainer: LinearLayout
@@ -80,16 +82,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbLoginManually: CheckBox
 
     private lateinit var etFormName: EditText
-    private lateinit var etSrcStation: EditText
+    private lateinit var etSrcStation: AutoCompleteTextView
     private lateinit var btnSwapStations: ImageButton
-    private lateinit var etDstStation: EditText
+    private lateinit var etDstStation: AutoCompleteTextView
     private lateinit var etJourneyDate: EditText
     private lateinit var btnPickDate: ImageButton
     private lateinit var spinnerClass: Spinner
     private lateinit var spinnerQuota: Spinner
     private lateinit var etTrainNumber: EditText
     private lateinit var btnSearchTrains: ImageButton
-    private lateinit var etBoardingStation: EditText
+    private lateinit var etBoardingStation: AutoCompleteTextView
 
     private lateinit var rgAvailabilityMode: RadioGroup
     private lateinit var spinnerAutoRefresh: Spinner
@@ -109,15 +111,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var switchAutoFill: SwitchMaterial
     private lateinit var btnBookNow: MaterialButton
 
-    private lateinit var tvRailConnectSummary: TextView
-    private lateinit var btnAccessibilitySettings: MaterialButton
-    private lateinit var btnLaunchRailConnect: MaterialButton
     private lateinit var spinnerLanguage: Spinner
 
     private lateinit var tvTatkalCountdown: TextView
     private lateinit var btnOpenIrctcWeb: MaterialButton
     private lateinit var btnCheckPnr: MaterialButton
-    private lateinit var btnLiveTrainStatus: MaterialButton
     private lateinit var btnSeatAvailability: MaterialButton
 
     private lateinit var trainPickerOverlay: LinearLayout
@@ -128,6 +126,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etQuickTrainNo: EditText
     private lateinit var btnApplyQuickTrain: MaterialButton
     private lateinit var tvTrainFetchNote: TextView
+    private lateinit var btnRetryTrainSearch: MaterialButton
     private lateinit var progressTrainSearch: LinearProgressIndicator
     private lateinit var llTrainCardsContainer: LinearLayout
 
@@ -135,6 +134,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCloseWebBooking: ImageButton
     private lateinit var tvLiveWebClock: TextView
     private lateinit var tvLiveWebRoute: TextView
+    private lateinit var btnToggleAutoFill: MaterialButton
     private lateinit var btnWebMoreMenu: ImageButton
     private lateinit var webProgressBar: LinearProgressIndicator
     private lateinit var webView: WebView
@@ -148,6 +148,8 @@ class MainActivity : AppCompatActivity() {
     private var cachedCaptureJs: String? = null
     private var isFormsUnlockedThisSession = false
     private var suppressProfileSelectionEvent = false
+    private var suppressStationAutocomplete = false
+    private var isWebAutoFillPaused = false
     private var scheduledTriggerKeyFired: String = ""
 
     private val profileIds = mutableListOf<String>()
@@ -159,10 +161,35 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_AUTOFILL_ENABLED = "autofill_enabled"
         private const val LEGACY_NGET_URL = "https://www.irctc.co.in/nget/train-search"
         private const val DEFAULT_URL = "https://www.irctc.co.in/eticket/train-search"
-        private const val URL_PNR_STATUS = "https://www.indianrail.gov.in/enquiry/PNR/PnrEnquiry.html"
-        private const val URL_LIVE_TRAIN = "https://enquiry.indianrail.gov.in/mntes/"
-        private const val URL_SEAT_AVAILABILITY = "https://www.indianrail.gov.in/enquiry/SEAT/SeatAvailability.html"
-        private const val IRCTC_APP_PACKAGE = "cris.org.in.prs.ima"
+        private const val STATION_SEARCH_API = "https://lokox.devh.in/api/v1/search/station?q="
+
+        private val TOP_STATION_SUGGESTIONS = listOf(
+            "NEW DELHI - NDLS",
+            "MATHURA JN - MTJ",
+            "GWALIOR JN - GWL",
+            "MORENA - MRA",
+            "AGRA CANTT - AGC",
+            "HAZRAT NIZAMUDDIN - NZM",
+            "ANAND VIHAR TRM - ANVT",
+            "DELHI - DLI",
+            "VGL JHANSI JN - VGLJ",
+            "BHOPAL JN - BPL",
+            "RANI KAMALAPATI - RKMP",
+            "MUMBAI CSMT - CSMT",
+            "MUMBAI CENTRAL - MMCT",
+            "PUNE JN - PUNE",
+            "LUCKNOW NR - LKO",
+            "KANPUR CENTRAL - CNB",
+            "VARANASI JN - BSB",
+            "PATNA JN - PNBE",
+            "HOWRAH JN - HWH",
+            "CHENNAI CENTRAL - MAS",
+            "KSR BENGALURU - SBC",
+            "SECUNDERABAD JN - SC",
+            "JAIPUR - JP",
+            "AHMEDABAD JN - ADI",
+            "SURAT - ST"
+        )
 
         private val CLASS_CODES = listOf("2S", "SL", "3E", "3A", "2A", "1A", "CC", "EC", "EA")
         private val QUOTA_PAIRS = listOf(
@@ -244,13 +271,14 @@ class MainActivity : AppCompatActivity() {
         appPrefs = getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE)
         migrateLegacyUrlIfNeeded()
         isFormsUnlockedThisSession = !formProfileManager.isFormLockEnabled()
+        isWebAutoFillPaused = !appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
 
         bindViews()
         setupSpinners()
         setupTabs()
         setupToolbarActions()
         setupWebsiteForm()
-        setupRailConnectTab()
+        setupLanguageSpinner()
         setupBetaWebTab()
         setupTrainPicker()
         setupWebView()
@@ -271,7 +299,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun migrateLegacyUrlIfNeeded() {
         val current = appPrefs.getString(KEY_TARGET_URL, null)
-        if (current.isNullOrBlank() || current == LEGACY_NGET_URL) {
+        if (current.isNullOrBlank() || current == LEGACY_NGET_URL || !current.contains("/eticket", ignoreCase = true)) {
             appPrefs.edit().putString(KEY_TARGET_URL, DEFAULT_URL).apply()
         }
     }
@@ -284,7 +312,6 @@ class MainActivity : AppCompatActivity() {
         btnManageFormLock = findViewById(R.id.btnManageFormLock)
 
         websiteTabContainer = findViewById(R.id.websiteTabContainer)
-        railConnectContainer = findViewById(R.id.railConnectContainer)
         betaWebContainer = findViewById(R.id.betaWebContainer)
 
         lockGateContainer = findViewById(R.id.lockGateContainer)
@@ -331,15 +358,11 @@ class MainActivity : AppCompatActivity() {
         switchAutoFill = findViewById(R.id.switchAutoFill)
         btnBookNow = findViewById(R.id.btnBookNow)
 
-        tvRailConnectSummary = findViewById(R.id.tvRailConnectSummary)
-        btnAccessibilitySettings = findViewById(R.id.btnAccessibilitySettings)
-        btnLaunchRailConnect = findViewById(R.id.btnLaunchRailConnect)
         spinnerLanguage = findViewById(R.id.spinnerLanguage)
 
         tvTatkalCountdown = findViewById(R.id.tvTatkalCountdown)
         btnOpenIrctcWeb = findViewById(R.id.btnOpenIrctcWeb)
         btnCheckPnr = findViewById(R.id.btnCheckPnr)
-        btnLiveTrainStatus = findViewById(R.id.btnLiveTrainStatus)
         btnSeatAvailability = findViewById(R.id.btnSeatAvailability)
 
         trainPickerOverlay = findViewById(R.id.trainPickerOverlay)
@@ -350,6 +373,7 @@ class MainActivity : AppCompatActivity() {
         etQuickTrainNo = findViewById(R.id.etQuickTrainNo)
         btnApplyQuickTrain = findViewById(R.id.btnApplyQuickTrain)
         tvTrainFetchNote = findViewById(R.id.tvTrainFetchNote)
+        btnRetryTrainSearch = findViewById(R.id.btnRetryTrainSearch)
         progressTrainSearch = findViewById(R.id.progressTrainSearch)
         llTrainCardsContainer = findViewById(R.id.llTrainCardsContainer)
 
@@ -357,6 +381,7 @@ class MainActivity : AppCompatActivity() {
         btnCloseWebBooking = findViewById(R.id.btnCloseWebBooking)
         tvLiveWebClock = findViewById(R.id.tvLiveWebClock)
         tvLiveWebRoute = findViewById(R.id.tvLiveWebRoute)
+        btnToggleAutoFill = findViewById(R.id.btnToggleAutoFill)
         btnWebMoreMenu = findViewById(R.id.btnWebMoreMenu)
         webProgressBar = findViewById(R.id.webProgressBar)
         webView = findViewById(R.id.webView)
@@ -379,12 +404,9 @@ class MainActivity : AppCompatActivity() {
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 websiteTabContainer.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
-                railConnectContainer.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
-                betaWebContainer.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
+                betaWebContainer.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
                 if (tab.position == 0) {
                     refreshFormLockVisibility()
-                } else if (tab.position == 1) {
-                    updateRailConnectSummary()
                 }
             }
 
@@ -473,11 +495,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnSwapStations.setOnClickListener {
+            suppressStationAutocomplete = true
             val src = etSrcStation.text.toString()
             val dst = etDstStation.text.toString()
-            etSrcStation.setText(dst)
-            etDstStation.setText(src)
+            etSrcStation.setText(dst, false)
+            etDstStation.setText(src, false)
+            suppressStationAutocomplete = false
         }
+
+        attachOnlineStationAutocomplete(etSrcStation)
+        attachOnlineStationAutocomplete(etDstStation)
+        attachOnlineStationAutocomplete(etBoardingStation)
 
         btnPickDate.setOnClickListener { showDatePicker() }
         etJourneyDate.setOnClickListener { showDatePicker() }
@@ -599,11 +627,13 @@ class MainActivity : AppCompatActivity() {
         etSecurityAnswer.setText(p.optString("securityAnswer"))
         cbLoginManually.isChecked = p.optBoolean("loginManually", false)
 
-        etSrcStation.setText(p.optString("srcStation"))
-        etDstStation.setText(p.optString("dstStation"))
+        suppressStationAutocomplete = true
+        etSrcStation.setText(p.optString("srcStation"), false)
+        etDstStation.setText(p.optString("dstStation"), false)
         etJourneyDate.setText(p.optString("journeyDate"))
         etTrainNumber.setText(p.optString("trainNumber"))
-        etBoardingStation.setText(p.optString("boardingStation"))
+        etBoardingStation.setText(p.optString("boardingStation"), false)
+        suppressStationAutocomplete = false
 
         val clsIdx = CLASS_CODES.indexOf(p.optString("travelClass", "3A")).coerceAtLeast(0)
         spinnerClass.setSelection(clsIdx, false)
@@ -658,7 +688,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshFormLockVisibility()
-        updateRailConnectSummary()
     }
 
     private fun addPassengerRowView(data: JSONObject) {
@@ -841,7 +870,13 @@ class MainActivity : AppCompatActivity() {
             put("children", childArray)
         }
 
-        val targetUrl = etTargetUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
+        var targetUrl = etTargetUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
+        if (!targetUrl.contains("/eticket", ignoreCase = true)) {
+            targetUrl = DEFAULT_URL
+            etTargetUrl.setText(targetUrl)
+        }
+        isWebAutoFillPaused = !switchAutoFill.isChecked
+        updateWebAutoFillToggleUi()
         appPrefs.edit()
             .putString(KEY_TARGET_URL, targetUrl)
             .putBoolean(KEY_AUTOFILL_ENABLED, switchAutoFill.isChecked)
@@ -849,7 +884,6 @@ class MainActivity : AppCompatActivity() {
 
         formProfileManager.upsertProfile(active)
         updateProfileSpinnerLabelOnly(active.optString("id"), formName)
-        updateRailConnectSummary()
         return true
     }
 
@@ -870,7 +904,7 @@ class MainActivity : AppCompatActivity() {
         etFormName.setText(formName)
     }
 
-    private fun setupRailConnectTab() {
+    private fun setupLanguageSpinner() {
         val langLabels = LANGUAGE_OPTIONS.map { it.first }
         spinnerLanguage.adapter = makeDarkSpinnerAdapter(langLabels)
         val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags().ifEmpty { "en" }
@@ -887,42 +921,125 @@ class MainActivity : AppCompatActivity() {
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-
-        btnAccessibilitySettings.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-
-        btnLaunchRailConnect.setOnClickListener {
-            val launchIntent = packageManager.getLaunchIntentForPackage(IRCTC_APP_PACKAGE)
-            if (launchIntent != null) {
-                startActivity(launchIntent)
-            } else {
-                Toast.makeText(this, "IRCTC Rail Connect app is not installed.", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun updateRailConnectSummary() {
-        val p = formProfileManager.getActiveProfile()
-        val paxCount = p.optJSONArray("passengers")?.length() ?: 0
-        tvRailConnectSummary.text = buildString {
-            append("Active Form: ${p.optString("formName")}\n")
-            append("Route: ${p.optString("srcStation")} -> ${p.optString("dstStation")}\n")
-            append("Train: ${p.optString("trainNumber").ifBlank { "Any" }} · ${p.optString("quota")} · ${p.optString("travelClass")}\n")
-            append("Passengers: $paxCount · UPI: ${p.optString("upiVpa").ifBlank { "Not set" }}")
-        }
     }
 
     private fun setupBetaWebTab() {
         btnOpenIrctcWeb.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL) }
-        btnCheckPnr.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_PNR_STATUS) }
-        btnLiveTrainStatus.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_LIVE_TRAIN) }
-        btnSeatAvailability.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_SEAT_AVAILABILITY) }
+        btnCheckPnr.setOnClickListener {
+            openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL)
+            clockHandler.postDelayed({
+                webView.evaluateJavascript(
+                    "(function(){var b=document.querySelectorAll('a,button,div');for(var i=0;i<b.length;i++){if(/check\\s*pnr\\s*status/i.test(b[i].textContent||'')){b[i].scrollIntoView({block:'center'});b[i].click();break;}}})();",
+                    null
+                )
+            }, 950L)
+        }
+        btnSeatAvailability.setOnClickListener { openTrainPicker() }
+    }
+
+    private fun attachOnlineStationAutocomplete(field: AutoCompleteTextView) {
+        val adapter = ArrayAdapter(this, R.layout.spinner_dropdown_dark, mutableListOf<String>())
+        field.setAdapter(adapter)
+        var pendingRunnable: Runnable? = null
+
+        field.setOnItemClickListener { _, _, _, _ ->
+            suppressStationAutocomplete = true
+            field.dismissDropDown()
+            clockHandler.postDelayed({ suppressStationAutocomplete = false }, 120L)
+        }
+
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (suppressStationAutocomplete) return
+                val q = s?.toString()?.trim().orEmpty()
+                pendingRunnable?.let { clockHandler.removeCallbacks(it) }
+                if (q.length < 2) return
+
+                val task = Runnable {
+                    thread {
+                        val online = fetchStationSuggestionsOnline(q)
+                        val localMatches = TOP_STATION_SUGGESTIONS.filter {
+                            it.contains(q, ignoreCase = true)
+                        }
+                        val merged = (online + localMatches).distinct().take(12)
+                        runOnUiThread {
+                            if (suppressStationAutocomplete || isFinishing) return@runOnUiThread
+                            if (merged.isNotEmpty() && field.hasFocus()) {
+                                adapter.clear()
+                                adapter.addAll(merged)
+                                adapter.notifyDataSetChanged()
+                                if (!field.isPopupShowing) {
+                                    field.showDropDown()
+                                }
+                            }
+                        }
+                    }
+                }
+                pendingRunnable = task
+                clockHandler.postDelayed(task, 260L)
+            }
+        })
+    }
+
+    private fun fetchStationSuggestionsOnline(query: String): List<String> {
+        return try {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            val conn = (URL("$STATION_SEARCH_API$encoded").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4500
+                readTimeout = 4500
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val raw = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            val arr = JSONArray(raw)
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val code = obj.optString("code").trim().uppercase()
+                val name = obj.optString("name").trim().uppercase()
+                if (code.matches(Regex("^[A-Z0-9]{2,5}$")) && name.isNotBlank()) {
+                    list.add("$name - $code")
+                }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun resolveStationOnlineOrLocal(rawInput: String): Pair<String, String> {
+        val localCode = formProfileManager.extractStationCode(rawInput)
+        if (localCode.matches(Regex("^[A-Z0-9]{2,5}$"))) {
+            return localCode to rawInput
+        }
+        val query = rawInput.trim()
+        if (query.length < 2) return localCode to rawInput
+        val online = fetchStationSuggestionsOnline(query)
+        val firstMatch = online.firstOrNull()
+        if (firstMatch != null) {
+            val resolvedCode = formProfileManager.extractStationCode(firstMatch)
+            return resolvedCode to firstMatch
+        }
+        return localCode to rawInput
     }
 
     private fun setupTrainPicker() {
         btnCloseTrainPicker.setOnClickListener {
             trainPickerOverlay.visibility = View.GONE
+        }
+
+        btnRetryTrainSearch.setOnClickListener {
+            val baseDate = parseDateOrToday(etJourneyDate.text.toString().trim())
+            openTrainPickerForDate(baseDate)
         }
 
         btnApplyQuickTrain.setOnClickListener {
@@ -937,16 +1054,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openTrainPicker() {
-        val srcCode = formProfileManager.extractStationCode(etSrcStation.text.toString())
-        val dstCode = formProfileManager.extractStationCode(etDstStation.text.toString())
         val baseDate = parseDateOrToday(etJourneyDate.text.toString().trim())
-
-        tvTrainRouteHeader.text = "$srcCode -> $dstCode"
         etQuickTrainNo.setText(etTrainNumber.text.toString().trim())
         trainPickerOverlay.visibility = View.VISIBLE
+        openTrainPickerForDate(baseDate)
+    }
 
-        renderDateStrip(baseDate, srcCode, dstCode)
-        loadTrainsForRoute(srcCode, dstCode, baseDate)
+    private fun openTrainPickerForDate(baseDate: LocalDate) {
+        val rawSrc = etSrcStation.text.toString().trim()
+        val rawDst = etDstStation.text.toString().trim()
+        val quickSrc = formProfileManager.extractStationCode(rawSrc)
+        val quickDst = formProfileManager.extractStationCode(rawDst)
+
+        tvTrainRouteHeader.text = "$quickSrc -> $quickDst"
+        progressTrainSearch.visibility = View.VISIBLE
+        btnRetryTrainSearch.visibility = View.GONE
+        tvTrainFetchNote.text = "Resolving station codes & loading live trains..."
+
+        thread {
+            val (resolvedSrc, fullSrc) = resolveStationOnlineOrLocal(rawSrc)
+            val (resolvedDst, fullDst) = resolveStationOnlineOrLocal(rawDst)
+
+            runOnUiThread {
+                suppressStationAutocomplete = true
+                if (fullSrc != rawSrc && fullSrc.contains(" - ")) {
+                    etSrcStation.setText(fullSrc, false)
+                }
+                if (fullDst != rawDst && fullDst.contains(" - ")) {
+                    etDstStation.setText(fullDst, false)
+                }
+                suppressStationAutocomplete = false
+                if (fullSrc != rawSrc || fullDst != rawDst) {
+                    saveFormFromUi()
+                }
+                tvTrainRouteHeader.text = "$resolvedSrc -> $resolvedDst"
+                renderDateStrip(baseDate, resolvedSrc, resolvedDst)
+            }
+
+            loadTrainsForRoute(resolvedSrc, resolvedDst, baseDate)
+        }
     }
 
     private fun renderDateStrip(selectedDate: LocalDate, srcCode: String, dstCode: String) {
@@ -970,7 +1116,12 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener {
                     etJourneyDate.setText(d.toString())
                     renderDateStrip(d, srcCode, dstCode)
-                    loadTrainsForRoute(srcCode, dstCode, d)
+                    progressTrainSearch.visibility = View.VISIBLE
+                    btnRetryTrainSearch.visibility = View.GONE
+                    llTrainCardsContainer.removeAllViews()
+                    thread {
+                        loadTrainsForRoute(srcCode, dstCode, d)
+                    }
                 }
             }
             llDateStripContainer.addView(btn)
@@ -978,22 +1129,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadTrainsForRoute(srcCode: String, dstCode: String, date: LocalDate) {
-        tvTrainDateHeader.text = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
-        llTrainCardsContainer.removeAllViews()
-        progressTrainSearch.visibility = View.VISIBLE
-        tvTrainFetchNote.text = "Fetching all trains between $srcCode and $dstCode..."
+        runOnUiThread {
+            tvTrainDateHeader.text = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
+            llTrainCardsContainer.removeAllViews()
+            progressTrainSearch.visibility = View.VISIBLE
+            btnRetryTrainSearch.visibility = View.GONE
+            tvTrainFetchNote.text = "Fetching all online trains ($srcCode -> $dstCode)..."
+        }
 
-        thread {
-            val fetched = fetchErailTrains(srcCode, dstCode, date)
-            runOnUiThread {
-                progressTrainSearch.visibility = View.GONE
-                if (fetched.isNotEmpty()) {
-                    tvTrainFetchNote.text = "Found ${fetched.size} trains ($srcCode -> $dstCode) · Tap any class card to select"
-                    renderTrainCards(fetched)
-                } else {
-                    tvTrainFetchNote.text = "Offline suggestions ($srcCode -> $dstCode) · Tap class card or enter Train No above"
-                    renderTrainCards(buildFallbackRouteTrains(srcCode, dstCode))
-                }
+        val fetched = fetchErailTrains(srcCode, dstCode, date)
+        runOnUiThread {
+            progressTrainSearch.visibility = View.GONE
+            if (fetched.isNotEmpty()) {
+                btnRetryTrainSearch.visibility = View.GONE
+                tvTrainFetchNote.text = "Online · ${fetched.size} trains ($srcCode -> $dstCode) · Tap class card"
+                renderTrainCards(fetched)
+            } else {
+                btnRetryTrainSearch.visibility = View.VISIBLE
+                tvTrainFetchNote.text = "No live trains loaded for $srcCode -> $dstCode. Check station names or tap Retry Online."
             }
         }
     }
@@ -1099,50 +1252,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildFallbackRouteTrains(src: String, dst: String): List<TrainOption> {
-        val s = src.ifBlank { "GWL" }
-        val d = dst.ifBlank { "MRA" }
-        return listOf(
-            TrainOption(
-                "12155", "RKMP NZM SF EXP", "M T W T F S S",
-                "03:32 $s", "0h 28m", "04:00 $d",
-                listOf(
-                    TrainClassFare("SL", "₹180", "AVL 2", true),
-                    TrainClassFare("3E", "₹565", "AVL 1", true),
-                    TrainClassFare("3A", "₹565", "AVL 1", true),
-                    TrainClassFare("2A", "₹760", "WL 2", false)
-                )
-            ),
-            TrainOption(
-                "14309", "UJJAINI EXPRESS", "M T W T F S S",
-                "03:10 $s", "0h 33m", "03:43 $d",
-                listOf(
-                    TrainClassFare("SL", "₹150", "WL 14", false),
-                    TrainClassFare("3A", "₹520", "WL 2", false),
-                    TrainClassFare("2A", "₹710", "WL 1", false)
-                )
-            ),
-            TrainOption(
-                "12189", "MAHAKAUSHAL EXP", "M T W T F S S",
-                "05:26 $s", "0h 28m", "05:54 $d",
-                listOf(
-                    TrainClassFare("SL", "₹180", "WL 28", false),
-                    TrainClassFare("3E", "₹565", "WL 2", false),
-                    TrainClassFare("3A", "₹565", "AVL 7", true)
-                )
-            ),
-            TrainOption(
-                "12192", "JBP NZM SF EXP", "M T W T F S S",
-                "06:50 $s", "0h 35m", "07:25 $d",
-                listOf(
-                    TrainClassFare("SL", "₹180", "AVL 6", true),
-                    TrainClassFare("3E", "₹565", "WL 6", false),
-                    TrainClassFare("3A", "₹565", "AVL 21", true)
-                )
-            )
-        )
-    }
-
     private fun renderTrainCards(trains: List<TrainOption>) {
         llTrainCardsContainer.removeAllViews()
         val inflater = LayoutInflater.from(this)
@@ -1204,16 +1313,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateWebAutoFillToggleUi() {
+        if (!::btnToggleAutoFill.isInitialized) return
+        if (isWebAutoFillPaused) {
+            btnToggleAutoFill.text = "MANUAL"
+            btnToggleAutoFill.setBackgroundColor(Color.parseColor("#334155"))
+        } else {
+            btnToggleAutoFill.text = "AUTO"
+            btnToggleAutoFill.setBackgroundColor(Color.parseColor("#7C3AED"))
+        }
+    }
+
     private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null) {
         val profile = formProfileManager.getActiveProfile()
         val srcCode = formProfileManager.extractStationCode(profile.optString("srcStation"))
         val dstCode = formProfileManager.extractStationCode(profile.optString("dstStation"))
-        tvLiveWebRoute.text = if (srcCode.isNotBlank() && dstCode.isNotBlank()) "$srcCode -> $dstCode" else "IRCTC eTicket"
+        tvLiveWebRoute.text = if (srcCode.isNotBlank() && dstCode.isNotBlank()) "$srcCode -> $dstCode" else "IRCTC BETA"
 
+        isWebAutoFillPaused = !appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
+        updateWebAutoFillToggleUi()
         webBookingOverlay.visibility = View.VISIBLE
-        val targetUrl = overrideUrl ?: appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL) ?: DEFAULT_URL
+
+        val storedUrl = appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL) ?: DEFAULT_URL
+        val safeUrl = (overrideUrl ?: storedUrl).let {
+            if (it.contains("/eticket", ignoreCase = true)) it else DEFAULT_URL
+        }
         if (webView.url.isNullOrBlank() || overrideUrl != null) {
-            webView.loadUrl(targetUrl)
+            webView.loadUrl(safeUrl)
         }
         if (autoRunCaptureHint) {
             executeFormCapture()
@@ -1294,22 +1420,22 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 cookieManager.flush()
-                if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
+                if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
-                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 650L)
-                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 1500L)
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 700L)
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1650L)
                     val mode = formProfileManager.getActiveProfile().optString("availabilityMode", "AT_10AM")
                     if (mode == "ON_LOAD") {
-                        clockHandler.postDelayed({ triggerWebViewAvailabilityClick() }, 950L)
+                        clockHandler.postDelayed({ if (!isWebAutoFillPaused) triggerWebViewAvailabilityClick() }, 1100L)
                     }
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 350L)
-                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 1100L)
+                if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 400L)
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1200L)
                 }
             }
         }
@@ -1318,20 +1444,43 @@ class MainActivity : AppCompatActivity() {
             webBookingOverlay.visibility = View.GONE
         }
 
+        btnToggleAutoFill.setOnClickListener {
+            isWebAutoFillPaused = !isWebAutoFillPaused
+            val enabled = !isWebAutoFillPaused
+            switchAutoFill.isChecked = enabled
+            appPrefs.edit().putBoolean(KEY_AUTOFILL_ENABLED, enabled).apply()
+            updateWebAutoFillToggleUi()
+            webView.evaluateJavascript(
+                "window.__tatkalManualPaused = ${isWebAutoFillPaused};",
+                null
+            )
+            if (isWebAutoFillPaused) {
+                Toast.makeText(this, "Manual Mode: Touch & fill any field freely", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Auto-Fill Active", Toast.LENGTH_SHORT).show()
+                injectAndRunAutoFill()
+            }
+        }
+
         btnWebMoreMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             popup.menu.add(0, 1, 0, getString(R.string.btn_save_from_web))
             popup.menu.add(0, 2, 1, getString(R.string.btn_fill_now))
             popup.menu.add(0, 3, 2, getString(R.string.btn_auto_scan))
             popup.menu.add(0, 4, 3, getString(R.string.btn_view_selectors))
-            popup.menu.add(0, 5, 4, "Reload IRCTC")
+            popup.menu.add(0, 5, 4, "Reload IRCTC BETA")
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> executeFormCapture()
-                    2 -> injectAndRunAutoFill()
+                    2 -> {
+                        isWebAutoFillPaused = false
+                        updateWebAutoFillToggleUi()
+                        webView.evaluateJavascript("window.__tatkalManualPaused = false;", null)
+                        injectAndRunAutoFill()
+                    }
                     3 -> executeDomScanner()
                     4 -> showViewSelectorsDialog()
-                    5 -> webView.reload()
+                    5 -> webView.loadUrl(DEFAULT_URL)
                 }
                 true
             }
@@ -1445,6 +1594,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun injectAndRunAutoFill() {
+        if (isWebAutoFillPaused) return
         val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
             cachedAutoFillJs = it
         }
@@ -1452,6 +1602,9 @@ class MainActivity : AppCompatActivity() {
         val savedSelectorsJson = selectorManager.getSelectorsJson()
 
         val jsCall = buildString {
+            append("window.__tatkalManualPaused = ")
+            append(isWebAutoFillPaused)
+            append(";\n")
             append(autofillScript)
             append("\n")
             append("if (typeof window.runAutoFill === 'function') { ")

@@ -503,7 +503,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             </div>
           </div>
 
-          {/* Simulated 3-Tab Layout: WEBSITE | RAILCONNECT | BETA WEB */}
+          {/* Simulated 2-Tab Layout: IRCTC BETA | BETA TOOLS */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-950/80 bg-[#141422] px-5">
             <div className="flex items-center gap-6">
               <button
@@ -516,17 +516,6 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                 }`}
               >
                 {locale.tabWebsite}
-              </button>
-              <button
-                type="button"
-                onClick={() => setAndroidTab('railconnect')}
-                className={`border-b-2 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  androidTab === 'railconnect'
-                    ? 'border-violet-500 text-violet-300'
-                    : 'border-transparent text-slate-400 hover:text-white'
-                }`}
-              >
-                {locale.tabRailConnect}
               </button>
               <button
                 type="button"

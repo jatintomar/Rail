@@ -46,7 +46,8 @@
       '[formcontrolname="destination"]',
       'input[placeholder*="Destination" i]',
       'input[placeholder="To*"]',
-      'input[aria-label*="Destination" i]'
+      'input[aria-label*="Destination" i]',
+      'input[aria-label*="To Station" i]'
     ],
     boarding_station: [
       '[formcontrolname="boardingStation"] input',
@@ -170,6 +171,38 @@
     ]
   };
 
+  var KNOWN_STATION_NAME_CODES = {
+    "MATHURA": "MTJ",
+    "MATHURA JN": "MTJ",
+    "NEW DELHI": "NDLS",
+    "DELHI": "DLI",
+    "HAZRAT NIZAMUDDIN": "NZM",
+    "ANAND VIHAR": "ANVT",
+    "GWALIOR": "GWL",
+    "GWALIOR JN": "GWL",
+    "MORENA": "MRA",
+    "AGRA": "AGC",
+    "AGRA CANTT": "AGC",
+    "JHANSI": "VGLJ",
+    "BHOPAL": "BPL",
+    "RANI KAMALAPATI": "RKMP",
+    "MUMBAI": "CSMT",
+    "PUNE": "PUNE",
+    "LUCKNOW": "LKO",
+    "KANPUR": "CNB",
+    "VARANASI": "BSB",
+    "PATNA": "PNBE",
+    "HOWRAH": "HWH",
+    "KOLKATA": "KOAA",
+    "CHENNAI": "MAS",
+    "BENGALURU": "SBC",
+    "HYDERABAD": "SC",
+    "JAIPUR": "JP",
+    "AHMEDABAD": "ADI",
+    "SURAT": "ST",
+    "INDORE": "INDB"
+  };
+
   var QUOTA_TEXT_MAP = {
     GN: ["general", "gn"],
     TQ: ["tatkal", "tq"],
@@ -198,6 +231,37 @@
     PHONEPE: ["phonepe", "phone pe", "bhim", "upi"],
     PAYTM: ["paytm", "bhim", "upi"]
   };
+
+  var pendingTimers = [];
+
+  function scheduleSafeTimer(fn, delayMs) {
+    var id = setTimeout(fn, delayMs);
+    pendingTimers.push(id);
+    return id;
+  }
+
+  function cancelPendingStationQueue() {
+    while (pendingTimers.length > 0) {
+      clearTimeout(pendingTimers.pop());
+    }
+    globalScope.__tatkalStationQueueRunning = false;
+  }
+
+  function wasRecentlyTouchedByUser() {
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) return false;
+    var last = globalScope.__tatkalLastUserTouchAt || 0;
+    return Date.now() - last < 4000;
+  }
+
+  function isUserLockedNode(el) {
+    if (!el) return false;
+    if (el.getAttribute && el.getAttribute("data-user-edited") === "true") return true;
+    try {
+      var lockedAncestor = el.closest && el.closest('[data-user-edited="true"]');
+      if (lockedAncestor) return true;
+    } catch (_err) {}
+    return false;
+  }
 
   function parseJsonInput(input) {
     if (!input) return {};
@@ -234,14 +298,25 @@
     return false;
   }
 
-  function queryFirst(scope, selector) {
+  function isExcluded(el, excludeNodes) {
+    if (!el || !excludeNodes || excludeNodes.length === 0) return false;
+    for (var i = 0; i < excludeNodes.length; i++) {
+      if (excludeNodes[i] === el) return true;
+    }
+    return false;
+  }
+
+  function queryFirst(scope, selector, excludeNodes) {
     if (!selector || typeof selector !== "string") return null;
     try {
       var all = scope.querySelectorAll(selector);
       for (var i = 0; i < all.length; i++) {
-        if (isVisible(all[i])) return all[i];
+        if (!isExcluded(all[i], excludeNodes) && isVisible(all[i])) return all[i];
       }
-      return all.length > 0 ? all[0] : null;
+      for (var j = 0; j < all.length; j++) {
+        if (!isExcluded(all[j], excludeNodes)) return all[j];
+      }
+      return null;
     } catch (_err) {
       return null;
     }
@@ -256,18 +331,18 @@
     }
   }
 
-  function resolveField(scope, selectorsMap, key) {
+  function resolveField(scope, selectorsMap, key, excludeNodes) {
     var primarySel = selectorsMap && selectorsMap[key];
     if (primarySel) {
-      var found = queryFirst(scope, primarySel);
+      var found = queryFirst(scope, primarySel, excludeNodes);
       if (found) return found;
     }
     var fallbacks = FALLBACK_SELECTORS[key] || [];
     for (var i = 0; i < fallbacks.length; i++) {
-      var candidate = queryFirst(scope, fallbacks[i]);
+      var candidate = queryFirst(scope, fallbacks[i], excludeNodes);
       if (candidate) return candidate;
     }
-    return findSmartFieldByHint(scope, key);
+    return findSmartFieldByHint(scope, key, excludeNodes);
   }
 
   function resolveAllFields(scope, selectorsMap, key) {
@@ -284,17 +359,17 @@
     return [];
   }
 
-  function findSmartFieldByHint(scope, key) {
+  function findSmartFieldByHint(scope, key, excludeNodes) {
     var patterns = {
       login_user: /user\s*id|user\s*name|username|userid/i,
       login_pass: /password|passwd/i,
       login_captcha: /captcha/i,
-      src_station: /from|source\s*station|origin/i,
-      dst_station: /to\b|destination/i,
+      src_station: /\bfrom\b|source\s*station|origin/i,
+      dst_station: /\bto\b|destination/i,
       train_no: /train\s*number|train\s*no/i,
       journey_date: /journey\s*date|dd\/mm\/yyyy|dd-mm-yyyy/i,
       quota_select: /quota/i,
-      class_select: /class/i
+      class_select: /\bclass\b/i
     };
     var regex = patterns[key];
     if (!regex) return null;
@@ -302,7 +377,7 @@
     var inputs = scope.querySelectorAll("input, select");
     for (var i = 0; i < inputs.length; i++) {
       var el = inputs[i];
-      if (!isVisible(el)) continue;
+      if (isExcluded(el, excludeNodes) || !isVisible(el)) continue;
       var type = (el.getAttribute("type") || "").toLowerCase();
       if (type === "hidden" || type === "checkbox" || type === "radio") continue;
       var sig = [
@@ -314,6 +389,8 @@
       ].join(" ");
       if (regex.test(sig)) {
         if (key === "login_user" && type === "password") continue;
+        if (key === "src_station" && /destination|\bto\b/i.test(sig)) continue;
+        if (key === "dst_station" && /\bfrom\b|origin|source/i.test(sig)) continue;
         return el;
       }
     }
@@ -330,9 +407,9 @@
   }
 
   function setCheckboxValue(el, desiredState) {
-    if (!el || typeof desiredState !== "boolean") return false;
+    if (!el || typeof desiredState !== "boolean" || isUserLockedNode(el)) return false;
     var input = el.tagName.toLowerCase() === "input" ? el : el.querySelector("input[type='checkbox']");
-    if (!input) return false;
+    if (!input || isUserLockedNode(input)) return false;
     if (Boolean(input.checked) === desiredState) return false;
     input.click();
     input.setAttribute("data-autofilled", "true");
@@ -341,79 +418,382 @@
   }
 
   function extractStationCode(val) {
-    var trimmed = String(val || "").trim();
+    var trimmed = String(val || "").trim().toUpperCase();
     if (!trimmed) return "";
+
     if (trimmed.indexOf(" - ") !== -1) {
       var parts = trimmed.split(" - ");
-      return parts[parts.length - 1].trim().toUpperCase();
+      var afterDash = parts[parts.length - 1]
+        .split("(")[0]
+        .trim()
+        .split(/\s+/)[0] || "";
+      if (/^[A-Z0-9]{2,5}$/.test(afterDash)) return afterDash;
+      var beforeDash = parts[0].trim();
+      if (/^[A-Z0-9]{2,5}$/.test(beforeDash)) return beforeDash;
     }
-    return trimmed.toUpperCase();
+
+    var parenMatch = trimmed.match(/\(([A-Z0-9]{2,5})\)/);
+    if (parenMatch) return parenMatch[1];
+
+    if (/^[A-Z0-9]{2,5}$/.test(trimmed)) return trimmed;
+
+    return KNOWN_STATION_NAME_CODES[trimmed] || "";
   }
 
-  function setAutocompleteInput(target, valueStr) {
-    if (!target || !valueStr) return false;
+  function setNativeInputValue(target, text) {
+    var proto = globalScope.HTMLInputElement && globalScope.HTMLInputElement.prototype;
+    var descriptor = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
+    if (descriptor && typeof descriptor.set === "function") {
+      descriptor.set.call(target, text);
+    } else {
+      target.value = text;
+    }
+    target.setAttribute("data-autofilled", "true");
+    try {
+      target.dispatchEvent(new Event("focus", { bubbles: true }));
+      target.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: text.slice(-1) || "a", bubbles: true }));
+      target.dispatchEvent(new KeyboardEvent("keyup", { key: text.slice(-1) || "a", bubbles: true }));
+    } catch (_err) {}
+  }
+
+  /**
+   * Detects custom IRCTC BETA (eticket/train-search) From / To station card triggers
+   * when classic <p-autocomplete> inputs are absent.
+   */
+  function findBetaStationCard(scope, key, excludeNodes) {
+    var isFrom = key === "src_station";
+    var isTo = key === "dst_station";
+    if (!isFrom && !isTo) return null;
+
+    var labelRegex = isFrom ? /^from\b/i : /^to\b/i;
+    var oppositeRegex = isFrom ? /\bto\b|destination/i : /\bfrom\b|origin/i;
+
+    var blocks = scope.querySelectorAll("div, button, [role='button'], [tabindex]");
+    var best = null;
+    var bestArea = 999999999;
+
+    for (var i = 0; i < blocks.length; i++) {
+      var el = blocks[i];
+      if (isExcluded(el, excludeNodes) || !isVisible(el)) continue;
+      if (el.closest && el.closest("header, nav, app-header, [role='dialog'], .cdk-overlay-pane")) continue;
+
+      var rect = el.getBoundingClientRect();
+      if (rect.width < 120 || rect.height < 36 || rect.height > 150) continue;
+
+      var rawText = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!rawText || rawText.length > 140) continue;
+      if (!labelRegex.test(rawText)) continue;
+      if (isFrom && /\bto\b/i.test(rawText.slice(0, 12))) continue;
+      if (isTo && /\bfrom\b/i.test(rawText.slice(0, 12))) continue;
+      if (oppositeRegex.test(rawText.split(/\s+/).slice(0, 3).join(" "))) continue;
+
+      var area = rect.width * rect.height;
+      if (area < bestArea) {
+        best = el;
+        bestArea = area;
+      }
+    }
+    return best;
+  }
+
+  function findActiveOverlaySearchInput(doc) {
+    var overlaySelectors = [
+      '[role="dialog"] input',
+      '.cdk-overlay-pane input',
+      '.p-dialog input',
+      '.modal input',
+      'input[type="search"]',
+      'input[placeholder*="Search" i]',
+      'input[placeholder*="Station" i]',
+      'input[placeholder*="Enter" i]'
+    ];
+    for (var s = 0; s < overlaySelectors.length; s++) {
+      var candidates = doc.querySelectorAll(overlaySelectors[s]);
+      for (var i = 0; i < candidates.length; i++) {
+        var inp = candidates[i];
+        if (!isVisible(inp)) continue;
+        var t = (inp.getAttribute("type") || "").toLowerCase();
+        if (t === "password" || t === "checkbox" || t === "radio" || t === "hidden") continue;
+        var sig = ((inp.getAttribute("placeholder") || "") + " " + (inp.id || "")).toLowerCase();
+        if (/captcha|user|pass/.test(sig)) continue;
+        return inp;
+      }
+    }
+    if (doc.activeElement && doc.activeElement.tagName && doc.activeElement.tagName.toLowerCase() === "input") {
+      if (isVisible(doc.activeElement)) return doc.activeElement;
+    }
+    return null;
+  }
+
+  function clickExactStationOption(doc, stationCode) {
+    if (!stationCode) return false;
+    var codeUpper = stationCode.toUpperCase();
+    var exactDashRegex = new RegExp("(^|\\s|-|\\()" + codeUpper + "($|\\s|\\)|-)", "i");
+
+    var selectors = [
+      ".ui-autocomplete-items li",
+      ".p-autocomplete-items li",
+      ".p-autocomplete-item",
+      "ul[role='listbox'] li",
+      "[role='option']",
+      ".cdk-overlay-pane li",
+      ".cdk-overlay-pane button",
+      "[role='dialog'] li",
+      "[role='dialog'] button",
+      "[class*='station'] li",
+      "[class*='station'] button"
+    ].join(", ");
+
+    var items = doc.querySelectorAll(selectors);
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (!isVisible(item)) continue;
+      var txt = (item.textContent || "").replace(/\s+/g, " ").trim().toUpperCase();
+      if (!txt || txt.length > 140) continue;
+      if (/^(CLOSE|CANCEL|CLEAR|BACK|OK)$/.test(txt)) continue;
+      if (exactDashRegex.test(txt)) {
+        item.click();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function closeDanglingStationOverlay(doc) {
+    try {
+      doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }));
+    } catch (_err) {}
+    var closeBtns = doc.querySelectorAll('[role="dialog"] button[aria-label*="close" i], .cdk-overlay-pane button[aria-label*="close" i]');
+    for (var i = 0; i < closeBtns.length; i++) {
+      if (isVisible(closeBtns[i])) {
+        closeBtns[i].click();
+        break;
+      }
+    }
+  }
+
+  function setClassicAutocompleteInput(target, valueStr, onDone) {
     var doc = target.ownerDocument || document;
-    if (doc.activeElement === target && target.getAttribute("data-user-edited") === "true") {
+    if (isUserLockedNode(target) || wasRecentlyTouchedByUser()) {
+      if (onDone) onDone(false);
       return false;
     }
 
     var stationCode = extractStationCode(valueStr);
-    var alreadyApplied = target.getAttribute("data-tatkal-ac-done");
-    if (alreadyApplied === valueStr && (target.value || "").toUpperCase().indexOf(stationCode) !== -1) {
+    if (!stationCode) {
+      if (globalScope.__TATKAL_SIMULATOR_MODE__) {
+        setNativeInputValue(target, valueStr);
+        if (onDone) onDone(true);
+        return true;
+      }
+      if (onDone) onDone(false);
       return false;
     }
 
-    var typeToInput = stationCode || valueStr;
+    var currentUpper = (target.value || "").toUpperCase();
+    if (new RegExp("\\b" + stationCode + "\\b").test(currentUpper)) {
+      if (onDone) onDone(false);
+      return false;
+    }
+
+    if (target.getAttribute("data-tatkal-ac-done") === stationCode) {
+      if (onDone) onDone(false);
+      return false;
+    }
+
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
+      target.setAttribute("data-tatkal-ac-done", stationCode);
+      setNativeInputValue(target, valueStr);
+      if (onDone) onDone(true);
+      return true;
+    }
+
+    target.setAttribute("data-tatkal-ac-done", stationCode);
     try { target.focus(); } catch (_err) {}
+    setNativeInputValue(target, stationCode);
 
-    var proto = globalScope.HTMLInputElement && globalScope.HTMLInputElement.prototype;
-    var descriptor = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
-    if (descriptor && typeof descriptor.set === "function") {
-      descriptor.set.call(target, typeToInput);
-    } else {
-      target.value = typeToInput;
-    }
-
-    target.setAttribute("data-autofilled", "true");
-    target.setAttribute("data-tatkal-ac-done", valueStr);
-
-    try {
-      target.dispatchEvent(new Event("focus", { bubbles: true }));
-      target.dispatchEvent(new Event("input", { bubbles: true, cancelable: true }));
-      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      target.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-    } catch (_err) {}
-
-    if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
-      setTimeout(function () {
-        var listItems = doc.querySelectorAll(
-          ".ui-autocomplete-items li, .p-autocomplete-items li, .p-autocomplete-item, ul[role='listbox'] li, [role='option']"
-        );
-        for (var i = 0; i < listItems.length; i++) {
-          var txt = (listItems[i].textContent || "").toUpperCase();
-          if (!stationCode || txt.indexOf(stationCode) !== -1) {
-            listItems[i].click();
-            break;
+    scheduleSafeTimer(function () {
+      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser() || isUserLockedNode(target)) {
+        if (onDone) onDone(false);
+        return;
+      }
+      var clicked = clickExactStationOption(doc, stationCode);
+      if (!clicked) {
+        // Retry once after 300ms for slower IRCTC API suggestions; never force invalid text
+        scheduleSafeTimer(function () {
+          if (!globalScope.__tatkalManualPaused && !wasRecentlyTouchedByUser()) {
+            clickExactStationOption(doc, stationCode);
           }
-        }
-      }, 450);
-    }
+          if (onDone) onDone(clicked);
+        }, 300);
+      } else {
+        if (onDone) onDone(true);
+      }
+    }, 520);
+
     return true;
+  }
+
+  function fillBetaStationCard(cardEl, valueStr, onDone) {
+    var doc = cardEl.ownerDocument || document;
+    if (isUserLockedNode(cardEl) || wasRecentlyTouchedByUser()) {
+      if (onDone) onDone(false);
+      return;
+    }
+
+    var stationCode = extractStationCode(valueStr);
+    if (!stationCode) {
+      if (onDone) onDone(false);
+      return;
+    }
+
+    var cardText = (cardEl.innerText || cardEl.textContent || "").toUpperCase();
+    if (new RegExp("\\b" + stationCode + "\\b").test(cardText)) {
+      if (onDone) onDone(false);
+      return;
+    }
+
+    if (cardEl.getAttribute("data-tatkal-ac-done") === stationCode) {
+      if (onDone) onDone(false);
+      return;
+    }
+    cardEl.setAttribute("data-tatkal-ac-done", stationCode);
+
+    // Click the card body (avoid clicking an inner Clear 'X' button directly if a label/span exists)
+    var clickTarget = cardEl.querySelector("span, p, div") || cardEl;
+    clickTarget.click();
+
+    scheduleSafeTimer(function () {
+      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser() || isUserLockedNode(cardEl)) {
+        if (onDone) onDone(false);
+        return;
+      }
+      var searchInput = findActiveOverlaySearchInput(doc);
+      if (!searchInput) {
+        if (onDone) onDone(false);
+        return;
+      }
+      try { searchInput.focus(); } catch (_err) {}
+      setNativeInputValue(searchInput, stationCode);
+
+      scheduleSafeTimer(function () {
+        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+          if (onDone) onDone(false);
+          return;
+        }
+        var picked = clickExactStationOption(doc, stationCode);
+        if (!picked) {
+          scheduleSafeTimer(function () {
+            var retryPicked = false;
+            if (!globalScope.__tatkalManualPaused && !wasRecentlyTouchedByUser()) {
+              retryPicked = clickExactStationOption(doc, stationCode);
+            }
+            if (!retryPicked) {
+              closeDanglingStationOverlay(doc);
+            }
+            if (onDone) onDone(retryPicked);
+          }, 350);
+        } else {
+          if (onDone) onDone(true);
+        }
+      }, 520);
+    }, 280);
+  }
+
+  /**
+   * Fills From -> To -> Boarding sequentially (one station at a time) so dropdowns/overlays never collide.
+   */
+  function fillStationsSequentially(scope, config, selectors, report) {
+    var tasks = [
+      { key: "src_station", value: config.srcStation },
+      { key: "dst_station", value: config.dstStation },
+      { key: "boarding_station", value: config.boardingStation }
+    ];
+
+    var claimedNodes = [];
+
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
+      for (var s = 0; s < tasks.length; s++) {
+        var t = tasks[s];
+        if (!t.value) {
+          report.skippedKeys.push(t.key);
+          continue;
+        }
+        var simNode = resolveField(scope, selectors, t.key, claimedNodes);
+        if (simNode) {
+          claimedNodes.push(simNode);
+          var simInput = simNode.tagName.toLowerCase() === "p-autocomplete" ? simNode.querySelector("input") : simNode;
+          if (simInput && setClassicAutocompleteInput(simInput, String(t.value))) {
+            report.filledFields.push(t.key);
+          } else {
+            report.skippedKeys.push(t.key);
+          }
+        } else {
+          report.skippedKeys.push(t.key);
+        }
+      }
+      return;
+    }
+
+    if (globalScope.__tatkalStationQueueRunning) return;
+    globalScope.__tatkalStationQueueRunning = true;
+
+    var idx = 0;
+    function processNext() {
+      if (idx >= tasks.length || globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+        globalScope.__tatkalStationQueueRunning = false;
+        return;
+      }
+
+      var item = tasks[idx++];
+      if (!item.value) {
+        processNext();
+        return;
+      }
+
+      var valStr = String(item.value);
+      var node = resolveField(scope, selectors, item.key, claimedNodes);
+      var inputNode = null;
+      if (node) {
+        inputNode = node.tagName.toLowerCase() === "p-autocomplete" ? node.querySelector("input") : node;
+      }
+
+      if (inputNode && inputNode.tagName && inputNode.tagName.toLowerCase() === "input") {
+        claimedNodes.push(node);
+        if (inputNode !== node) claimedNodes.push(inputNode);
+        var started = setClassicAutocompleteInput(inputNode, valStr, function () {
+          scheduleSafeTimer(processNext, 260);
+        });
+        if (!started) {
+          processNext();
+        }
+        return;
+      }
+
+      var betaCard = findBetaStationCard(scope, item.key, claimedNodes);
+      if (betaCard) {
+        claimedNodes.push(betaCard);
+        fillBetaStationCard(betaCard, valStr, function () {
+          scheduleSafeTimer(processNext, 320);
+        });
+        return;
+      }
+
+      processNext();
+    }
+
+    processNext();
   }
 
   function setInputValue(el, rawValue, logicalKey) {
     if (!el || rawValue === undefined || rawValue === null) return false;
+    if (isUserLockedNode(el)) return false;
+
     var valueStr = String(rawValue);
     var target = el;
 
     var tag = target.tagName.toLowerCase();
-    var isPrimeAutocomplete =
-      tag === "p-autocomplete" ||
-      (target.closest && Boolean(target.closest("p-autocomplete"))) ||
-      logicalKey === "src_station" ||
-      logicalKey === "dst_station" ||
-      logicalKey === "boarding_station";
-
     if (tag === "p-autocomplete" || tag === "p-dropdown" || tag === "p-calendar") {
       var innerInput = target.querySelector("input, select");
       if (innerInput) {
@@ -421,6 +801,8 @@
         tag = target.tagName.toLowerCase();
       }
     }
+
+    if (isUserLockedNode(target)) return false;
 
     var doc = target.ownerDocument || document;
     if (doc.activeElement === target && target.getAttribute("data-user-edited") === "true") {
@@ -435,8 +817,8 @@
       return setPrimeDropdownValue(target, valueStr, logicalKey);
     }
 
-    if (isPrimeAutocomplete && tag === "input") {
-      return setAutocompleteInput(target, valueStr);
+    if (tag !== "input" && tag !== "textarea") {
+      return false;
     }
 
     if (target.value === valueStr) {
@@ -472,7 +854,7 @@
   }
 
   function setSelectValue(selectEl, desiredValue, logicalKey) {
-    if (!selectEl || !selectEl.options) return false;
+    if (!selectEl || !selectEl.options || isUserLockedNode(selectEl)) return false;
     var aliases = expandAliases(desiredValue, logicalKey);
     var matchedValue = null;
 
@@ -522,7 +904,7 @@
   }
 
   function setPrimeDropdownValue(dropdownEl, desiredValue, logicalKey) {
-    if (!dropdownEl) return false;
+    if (!dropdownEl || isUserLockedNode(dropdownEl)) return false;
     var innerSelect = dropdownEl.querySelector("select");
     if (innerSelect) {
       return setSelectValue(innerSelect, desiredValue, logicalKey);
@@ -530,7 +912,9 @@
 
     var aliases = expandAliases(desiredValue, logicalKey);
     var labelEl = dropdownEl.querySelector(".p-dropdown-label, .ui-dropdown-label");
-    var currentLabel = labelEl ? (labelEl.textContent || "").trim().toLowerCase() : "";
+    var currentLabel = labelEl
+      ? (labelEl.textContent || "").trim().toLowerCase()
+      : (dropdownEl.innerText || dropdownEl.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
     for (var a = 0; a < aliases.length; a++) {
       if (currentLabel && currentLabel.indexOf(aliases[a]) !== -1) {
         return false;
@@ -548,7 +932,7 @@
     var doc = dropdownEl.ownerDocument || document;
     var matchAndClick = function () {
       var items = doc.querySelectorAll(
-        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option']"
+        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option'], [role='option']"
       );
       for (var k = 0; k < aliases.length; k++) {
         var alias = aliases[k];
@@ -569,7 +953,7 @@
     }
 
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
-      setTimeout(matchAndClick, 220);
+      scheduleSafeTimer(matchAndClick, 240);
       return true;
     }
 
@@ -583,14 +967,9 @@
     return false;
   }
 
-  /**
-   * Dismisses IRCTC blocking popups (Preferred Language dialog, From/To confirmation,
-   * No-Food dialog OK, Disha/Advisory modal) without closing the login modal.
-   */
   function dismissIrctcPopups(scope, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
 
-    // 1. Confirm From/To Station dialog
     var toFromAccept = scope.querySelector(
       'p-confirmdialog[key="tofrom"] .ui-confirmdialog-acceptbutton, p-confirmdialog .ui-confirmdialog-acceptbutton, .p-confirm-dialog-accept'
     );
@@ -599,7 +978,6 @@
       report.clickedActions.push("confirm_dialog_accept");
     }
 
-    // 2. "Please select your preferred language" popup
     var dialogs = scope.querySelectorAll("p-dialog, .ui-dialog");
     for (var i = 0; i < dialogs.length; i++) {
       var dlg = dialogs[i];
@@ -672,10 +1050,6 @@
     }
   }
 
-  /**
-   * Auto-selects the saved Train Number + Class tile on IRCTC Train List (nget & eticket BETA)
-   * and clicks Book Now if available seats match confirmation preferences.
-   */
   function autoSelectTrainAndClass(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
     var targetTrain = String(config.trainNumber || "").trim();
@@ -695,7 +1069,7 @@
         break;
       }
     }
-    if (!matchedCard) return;
+    if (!matchedCard || isUserLockedNode(matchedCard)) return;
 
     if (!matchedCard.getAttribute("data-tatkal-scrolled")) {
       matchedCard.setAttribute("data-tatkal-scrolled", "true");
@@ -704,7 +1078,6 @@
       } catch (_err) {}
     }
 
-    // 1. Click class tile if not already clicked for this train
     if (!matchedCard.getAttribute("data-tatkal-cls-clicked")) {
       var classTiles = matchedCard.querySelectorAll(".pre-avl, p-tabmenu li a, button, div[role='button'], span");
       for (var c = 0; c < classTiles.length; c++) {
@@ -722,7 +1095,6 @@
       }
     }
 
-    // 2. If date/availability cell is already expanded, click available date & Book Now
     var avlCells = matchedCard.querySelectorAll(".pre-avl");
     if (avlCells.length > 0 && !matchedCard.getAttribute("data-tatkal-book-clicked")) {
       var chosenCell = null;
@@ -749,7 +1121,7 @@
         }
         if (bookBtn && isVisible(bookBtn)) {
           matchedCard.setAttribute("data-tatkal-book-clicked", "true");
-          setTimeout(function () {
+          scheduleSafeTimer(function () {
             bookBtn.click();
           }, 150);
           report.clickedActions.push("click_train_book_now");
@@ -758,19 +1130,16 @@
     }
   }
 
-  /**
-   * Selects Travel Insurance ("Yes") and Payment Type radio ("BHIM/UPI") on Passenger Input page.
-   */
   function applyPassengerExtras(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
 
     var psgnSection = scope.querySelector("app-passenger-input");
-    if (!psgnSection) return;
+    if (!psgnSection || isUserLockedNode(psgnSection)) return;
 
-    // Auto-select Travel Insurance ("Yes") if present and not clicked yet
     var insRadios = psgnSection.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]');
     for (var i = 0; i < insRadios.length; i++) {
       var r = insRadios[i];
+      if (isUserLockedNode(r)) continue;
       var lbl = r.closest("label");
       var lblText = lbl ? (lbl.textContent || "").toLowerCase() : "";
       if (/yes/i.test(lblText) && !r.checked) {
@@ -780,13 +1149,13 @@
       }
     }
 
-    // Auto-select Payment Type radio ("Pay through BHIM/UPI") on Passenger Review page
     var payModeTarget = (config.upiApp || config.paymentMode || "UPI").toUpperCase();
     var wantUpi = payModeTarget.indexOf("UPI") !== -1 || payModeTarget === "GPAY" || payModeTarget === "PHONEPE" || payModeTarget === "PAYTM";
     if (wantUpi) {
       var payRadios = psgnSection.querySelectorAll('input[type="radio"][name="paymentType"]');
       for (var p = 0; p < payRadios.length; p++) {
         var pr = payRadios[p];
+        if (isUserLockedNode(pr)) continue;
         var pLbl = pr.closest("label");
         var pText = pLbl ? (pLbl.textContent || "").toLowerCase() : "";
         if ((pText.indexOf("bhim") !== -1 || pText.indexOf("upi") !== -1) && !pr.checked) {
@@ -798,14 +1167,10 @@
     }
   }
 
-  /**
-   * Selects BHIM/UPI bank method and UPI provider tile on IRCTC Payment Options page,
-   * leaving final payment approval to the user.
-   */
   function applyPaymentSelection(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
     var payRoot = scope.querySelector("app-payment-options");
-    if (!payRoot) return;
+    if (!payRoot || isUserLockedNode(payRoot)) return;
 
     if (!payRoot.getAttribute("data-tatkal-pay-method")) {
       var bankTypes = payRoot.querySelectorAll(".bank-type.ng-star-inserted, .bank-type");
@@ -889,10 +1254,11 @@
     if (missingRows > 0) {
       var clicksRemaining = missingRows;
       var stepAddRow = function () {
+        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) return;
         if (clicksRemaining > 0 && clickAddPassengerButton(scope, selectors)) {
           report.clickedActions.push("add_psgn_btn");
           clicksRemaining--;
-          setTimeout(stepAddRow, 160);
+          scheduleSafeTimer(stepAddRow, 160);
         } else {
           applyPassengerValues(scope, passengers, selectors, report);
         }
@@ -945,10 +1311,11 @@
     if (missingRows > 0) {
       var remaining = missingRows;
       var stepChild = function () {
+        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) return;
         if (remaining > 0 && clickAddChildButton(scope, selectors)) {
           report.clickedActions.push("add_child_btn");
           remaining--;
-          setTimeout(stepChild, 160);
+          scheduleSafeTimer(stepChild, 160);
         } else {
           applyChildValues(scope, children, selectors, report);
         }
@@ -1003,10 +1370,6 @@
     return parts[2] + "/" + parts[1] + "/" + parts[0];
   }
 
-  /**
-   * Executes dynamic auto-fill reading savedSelectorsJson with multi-selector fallbacks,
-   * popup dismissal, train/class auto-selection, passenger extras, and UPI option selection.
-   */
   function runAutoFill(userConfigInput, savedSelectorsInput, rootScope) {
     var config = parseJsonInput(userConfigInput);
     var selectors = parseJsonInput(savedSelectorsInput);
@@ -1014,6 +1377,18 @@
 
     globalScope.__tatkalLastConfig = config;
     globalScope.__tatkalLastSelectors = selectors;
+
+    if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
+      ensureSpaObserver(scope);
+    }
+
+    if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+      return {
+        filledFields: [],
+        clickedActions: [],
+        skippedKeys: ["manual_mode_or_user_touch"]
+      };
+    }
 
     var report = {
       filledFields: [],
@@ -1031,9 +1406,6 @@
       { key: "login_user", value: config.loginManually ? "" : config.username },
       { key: "login_pass", value: config.loginManually ? "" : config.password },
       { key: "security_ans", value: config.securityAnswer },
-      { key: "src_station", value: config.srcStation },
-      { key: "dst_station", value: config.dstStation },
-      { key: "boarding_station", value: config.boardingStation },
       { key: "journey_date", value: formattedJourneyDate },
       { key: "train_no", value: config.trainNumber },
       { key: "quota_select", value: config.quota },
@@ -1058,6 +1430,9 @@
       }
     }
 
+    // Sequential From -> To -> Boarding station filling (never collides on IRCTC BETA)
+    fillStationsSequentially(scope, config, selectors, report);
+
     var upgradeNode = resolveField(scope, selectors, "auto_upgrade_chk");
     if (upgradeNode && typeof config.autoUpgrade === "boolean") {
       if (setCheckboxValue(upgradeNode, config.autoUpgrade)) {
@@ -1072,9 +1447,14 @@
       }
     }
 
-    // Focus captcha field automatically when present and empty (manual user entry)
     var captchaEl = resolveField(scope, selectors, "login_captcha");
-    if (captchaEl && !captchaEl.value && document.activeElement !== captchaEl) {
+    if (
+      captchaEl &&
+      !captchaEl.value &&
+      !wasRecentlyTouchedByUser() &&
+      document.activeElement !== captchaEl &&
+      (!document.activeElement || document.activeElement === document.body)
+    ) {
       try {
         captchaEl.focus();
       } catch (_err) {}
@@ -1085,10 +1465,6 @@
     applyPassengerExtras(scope, config, report);
     autoSelectTrainAndClass(scope, config, report);
     applyPaymentSelection(scope, config, report);
-
-    if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
-      ensureSpaObserver(scope);
-    }
 
     return report;
   }
@@ -1112,6 +1488,19 @@
     return false;
   }
 
+  function markUserTouchedElement(target) {
+    if (!target || !target.setAttribute) return;
+    target.setAttribute("data-user-edited", "true");
+    try {
+      var wrapper =
+        target.closest &&
+        target.closest("p-autocomplete, p-dropdown, p-calendar, .form-group, .field, .p-field, [formcontrolname], [role='button'], button");
+      if (wrapper && wrapper.setAttribute) {
+        wrapper.setAttribute("data-user-edited", "true");
+      }
+    } catch (_err) {}
+  }
+
   function ensureSpaObserver(scope) {
     if (globalScope.__tatkalSpaObserverInstalled) return;
     var targetNode = (scope && scope.body) || document.body;
@@ -1119,18 +1508,26 @@
 
     globalScope.__tatkalSpaObserverInstalled = true;
 
-    targetNode.addEventListener(
-      "input",
-      function (ev) {
-        if (ev && ev.isTrusted && ev.target && ev.target.setAttribute) {
-          ev.target.setAttribute("data-user-edited", "true");
-        }
-      },
-      true
-    );
+    var userTouchEvents = ["touchstart", "pointerdown", "mousedown", "focusin", "keydown", "input"];
+    for (var e = 0; e < userTouchEvents.length; e++) {
+      targetNode.addEventListener(
+        userTouchEvents[e],
+        function (ev) {
+          if (ev && ev.isTrusted) {
+            globalScope.__tatkalLastUserTouchAt = Date.now();
+            cancelPendingStationQueue();
+            markUserTouchedElement(ev.target);
+          }
+        },
+        true
+      );
+    }
 
     var debounceTimer = null;
     var observer = new MutationObserver(function (mutations) {
+      if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+        return;
+      }
       var hasAddedNodes = false;
       for (var i = 0; i < mutations.length; i++) {
         if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
@@ -1142,6 +1539,9 @@
 
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(function () {
+        if (globalScope.__tatkalManualPaused || wasRecentlyTouchedByUser()) {
+          return;
+        }
         if (globalScope.__tatkalLastConfig && globalScope.__tatkalLastSelectors) {
           runAutoFill(
             globalScope.__tatkalLastConfig,
@@ -1149,7 +1549,7 @@
             document
           );
         }
-      }, 280);
+      }, 360);
     });
 
     observer.observe(targetNode, { childList: true, subtree: true });

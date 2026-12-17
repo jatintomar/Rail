@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">তৎকালঅটো</string>
-    <string name="tab_website">ওয়েবসাইট</string>
+    <string name="tab_website">IRCTC বিটা</string>
     <string name="tab_railconnect">রেল কানেক্ট</string>
-    <string name="tab_beta_web">বিটা ওয়েব</string>
+    <string name="tab_beta_web">বিটা টুলস</string>
     <string name="btn_book_now">বুক করুন</string>
     <string name="btn_auto_scan">অটো-স্ক্যান</string>
     <string name="btn_view_selectors">সিলেক্টর দেখুন</string>
