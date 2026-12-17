@@ -734,7 +734,15 @@ class MainActivity : AppCompatActivity() {
         bindPreference(spBerth, data.optString("berth", "LB"))
         spMeal.adapter = makeDarkSpinnerAdapter(MEAL_PAIRS.map { it.first })
         spConc.adapter = makeDarkSpinnerAdapter(CONCESSION_PAIRS.map { it.first })
-        spNat.adapter = makeDarkSpinnerAdapter(NATIONALITIES)
+        // Keep imported country names intact instead of silently falling back to India.
+        val savedCountry = data.optString("nationality", "India").trim()
+        val country = when (savedCountry.uppercase()) {
+            "INDIA", "INDIAN", "IN", "IND" -> "India"
+            "", "OTHER" -> "Other"
+            else -> savedCountry
+        }
+        val nationalities = (NATIONALITIES + country).distinct()
+        spNat.adapter = makeDarkSpinnerAdapter(nationalities)
 
         etName.setText(data.optString("name", ""))
         val ageVal = data.optInt("age", 0)
@@ -752,8 +760,7 @@ class MainActivity : AppCompatActivity() {
         val cIdx = CONCESSION_PAIRS.indexOfFirst { it.second == data.optString("concession", "NO") }.coerceAtLeast(0)
         spConc.setSelection(cIdx, false)
 
-        val nIdx = NATIONALITIES.indexOfFirst { it.equals(data.optString("nationality", "India"), true) }.coerceAtLeast(0)
-        spNat.setSelection(nIdx, false)
+        spNat.setSelection(nationalities.indexOf(country), false)
 
         btnRemove.setOnClickListener {
             if (passengersContainer.childCount <= 1) {
@@ -839,7 +846,7 @@ class MainActivity : AppCompatActivity() {
             bindPreference(spB, selectedPreference(spB))
             val spM = card.findViewById<Spinner>(R.id.spinnerPsgnMeal).selectedItemPosition
             val spC = card.findViewById<Spinner>(R.id.spinnerPsgnConcession).selectedItemPosition
-            val spN = card.findViewById<Spinner>(R.id.spinnerPsgnNationality).selectedItemPosition
+            val spN = card.findViewById<Spinner>(R.id.spinnerPsgnNationality).selectedItem?.toString()
 
             paxArray.put(JSONObject().apply {
                 put("name", name)
@@ -850,7 +857,7 @@ class MainActivity : AppCompatActivity() {
                 put("meal", MEAL_PAIRS.getOrNull(spM)?.second ?: "V")
                 put("concession", CONCESSION_PAIRS.getOrNull(spC)?.second ?: "NO")
                 put("bedRoll", card.findViewById<CheckBox>(R.id.cbBedRoll).isChecked)
-                put("nationality", NATIONALITIES.getOrNull(spN) ?: "India")
+                put("nationality", spN ?: "Other")
             })
         }
 
