@@ -1423,11 +1423,8 @@ class MainActivity : AppCompatActivity() {
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
                     clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 700L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1650L)
-                    val mode = formProfileManager.getActiveProfile().optString("availabilityMode", "AT_10AM")
-                    if (mode == "ON_LOAD") {
-                        clockHandler.postDelayed({ if (!isWebAutoFillPaused) triggerWebViewAvailabilityClick() }, 1100L)
-                    }
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1850L)
+                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 3600L)
                 }
             }
 
