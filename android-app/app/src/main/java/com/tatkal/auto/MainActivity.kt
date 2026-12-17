@@ -981,34 +981,31 @@ class MainActivity : AppCompatActivity() {
         tvTrainDateHeader.text = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
         llTrainCardsContainer.removeAllViews()
         progressTrainSearch.visibility = View.VISIBLE
-        tvTrainFetchNote.text = "Fetching trains between $srcCode and $dstCode..."
-
-        val formattedDdMmYyyy = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.US))
+        tvTrainFetchNote.text = "Fetching all trains between $srcCode and $dstCode..."
 
         thread {
-            val fetched = fetchPublicTrains(srcCode, dstCode, formattedDdMmYyyy)
+            val fetched = fetchErailTrains(srcCode, dstCode, date)
             runOnUiThread {
                 progressTrainSearch.visibility = View.GONE
                 if (fetched.isNotEmpty()) {
-                    tvTrainFetchNote.text = "Live schedule loaded · Tap a class card to fill Train No & Class"
+                    tvTrainFetchNote.text = "Found ${fetched.size} trains ($srcCode -> $dstCode) · Tap any class card to select"
                     renderTrainCards(fetched)
                 } else {
-                    tvTrainFetchNote.text = "Quick route suggestions ($srcCode -> $dstCode) · Tap class card or enter Train No above"
+                    tvTrainFetchNote.text = "Offline suggestions ($srcCode -> $dstCode) · Tap class card or enter Train No above"
                     renderTrainCards(buildFallbackRouteTrains(srcCode, dstCode))
                 }
             }
         }
     }
 
-    private fun fetchPublicTrains(srcCode: String, dstCode: String, ddMmYyyy: String): List<TrainOption> {
+    private fun fetchErailTrains(srcCode: String, dstCode: String, date: LocalDate): List<TrainOption> {
         if (srcCode.isBlank() || dstCode.isBlank()) return emptyList()
         return try {
-            val urlStr = "https://www.irctc.co.in/eticketing/protected/mapps1/altAvlEnq/TC?srcStn=$srcCode&destStn=$dstCode&jrnyDate=$ddMmYyyy"
+            val urlStr = "https://erail.in/rail/getTrains.aspx?Station_From=$srcCode&Station_To=$dstCode&DataSource=0&Language=0&Cache=true"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 4500
-                readTimeout = 4500
+                connectTimeout = 6000
+                readTimeout = 6000
                 requestMethod = "GET"
-                setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
             }
             if (conn.responseCode !in 200..299) {
@@ -1017,34 +1014,86 @@ class MainActivity : AppCompatActivity() {
             }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            val root = JSONObject(body)
-            val list = root.optJSONArray("trainBtwnStnsList") ?: return emptyList()
-            val parsed = mutableListOf<TrainOption>()
-            for (i in 0 until list.length()) {
-                val t = list.optJSONObject(i) ?: continue
-                val classesArr = t.optJSONArray("avlClasses")
-                val classCards = mutableListOf<TrainClassFare>()
-                if (classesArr != null) {
-                    for (c in 0 until classesArr.length()) {
-                        val code = classesArr.optString(c)
-                        if (code.isNotBlank()) {
-                            classCards.add(TrainClassFare(code, "Tap", "Check Web", true))
+
+            val records = body.split("^")
+            val dayIndex = date.dayOfWeek.value - 1 // 0 = Monday .. 6 = Sunday
+            val runningOnDate = mutableListOf<TrainOption>()
+            val allRouteTrains = mutableListOf<TrainOption>()
+            val classBitmapOrder = listOf("1A", "2A", "3A", "CC", "FC", "SL", "2S", "3E")
+            val dayChars = listOf("M", "T", "W", "T", "F", "S", "S")
+
+            for (rawRecord in records) {
+                val fields = rawRecord.split("~")
+                if (fields.size < 15) continue
+                val trainNo = fields[0].trim()
+                val trainName = fields[1].trim()
+                if (!trainNo.matches(Regex("^\\d{4,5}$")) || trainName.isBlank()) continue
+
+                val depRaw = fields[10].trim().replace(".", ":")
+                val arrRaw = fields[11].trim().replace(".", ":")
+                val durParts = fields[12].trim().split(".", ":")
+                val durationFormatted = if (durParts.size >= 2) {
+                    "${durParts[0].toIntOrNull() ?: 0}h ${durParts[1]}m"
+                } else {
+                    fields[12].trim()
+                }
+
+                val runMask = fields[13].trim()
+                val daysLabel = buildString {
+                    for (d in 0 until 7) {
+                        if (d > 0) append(" ")
+                        val runs = d < runMask.length && runMask[d] == '1'
+                        append(if (runs) dayChars[d] else "·")
+                    }
+                }
+
+                val classBitmap = fields.getOrNull(14)?.trim() ?: ""
+                val fareBlocks = fields.getOrNull(34)?.split(":") ?: emptyList()
+                val classes = mutableListOf<TrainClassFare>()
+
+                for (idx in classBitmapOrder.indices) {
+                    if (idx < classBitmap.length && classBitmap[idx] == '1') {
+                        val code = classBitmapOrder[idx]
+                        val fareToken = fareBlocks.getOrNull(2 + idx)?.split(",")?.firstOrNull()?.trim() ?: ""
+                        val fareVal = fareToken.toIntOrNull()
+                        val fareLabel = if (fareVal != null && fareVal > 0) "₹$fareVal" else "Tap"
+                        classes.add(TrainClassFare(code, fareLabel, "Tap to Book", true))
+                    }
+                }
+
+                if (classes.isEmpty()) {
+                    val pipeClasses = fields.getOrNull(49)?.split("|") ?: emptyList()
+                    for (entry in pipeClasses) {
+                        val code = entry.substringBefore(":").trim()
+                        if (code.isNotBlank() && code != "GN") {
+                            classes.add(TrainClassFare(code, "Tap", "Check Web", true))
                         }
                     }
                 }
-                parsed.add(
-                    TrainOption(
-                        number = t.optString("trainNumber"),
-                        name = t.optString("trainName"),
-                        days = "M T W T F S S",
-                        depTime = "${t.optString("departureTime")} $srcCode",
-                        duration = t.optString("duration"),
-                        arrTime = "${t.optString("arrivalTime")} $dstCode",
-                        classes = classCards.ifEmpty { listOf(TrainClassFare("SL", "—", "Tap", true), TrainClassFare("3A", "—", "Tap", true)) }
-                    )
+
+                val option = TrainOption(
+                    number = trainNo,
+                    name = trainName,
+                    days = daysLabel,
+                    depTime = "$depRaw $srcCode",
+                    duration = durationFormatted,
+                    arrTime = "$arrRaw $dstCode",
+                    classes = classes.ifEmpty {
+                        listOf(
+                            TrainClassFare("SL", "—", "Tap", true),
+                            TrainClassFare("3A", "—", "Tap", true)
+                        )
+                    }
                 )
+                allRouteTrains.add(option)
+                val runsSelectedDay = dayIndex in runMask.indices && runMask[dayIndex] == '1'
+                if (runsSelectedDay || runMask.length < 7) {
+                    runningOnDate.add(option)
+                }
             }
-            parsed
+
+            (if (runningOnDate.isNotEmpty()) runningOnDate else allRouteTrains)
+                .sortedBy { it.depTime }
         } catch (_: Exception) {
             emptyList()
         }
@@ -1247,9 +1296,11 @@ class MainActivity : AppCompatActivity() {
                 cookieManager.flush()
                 if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
+                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 650L)
+                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 1500L)
                     val mode = formProfileManager.getActiveProfile().optString("availabilityMode", "AT_10AM")
                     if (mode == "ON_LOAD") {
-                        clockHandler.postDelayed({ triggerWebViewAvailabilityClick() }, 650L)
+                        clockHandler.postDelayed({ triggerWebViewAvailabilityClick() }, 950L)
                     }
                 }
             }
@@ -1258,6 +1309,7 @@ class MainActivity : AppCompatActivity() {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     clockHandler.postDelayed({ injectAndRunAutoFill() }, 350L)
+                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 1100L)
                 }
             }
         }
