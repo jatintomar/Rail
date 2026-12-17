@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     private var isFormsUnlockedThisSession = false
     private var suppressProfileSelectionEvent = false
     private var suppressStationAutocomplete = false
+    private var webGeneration = 0L
     private var isWebAutoFillPaused = false
     private var scheduledTriggerKeyFired: String = ""
 
@@ -210,6 +211,7 @@ class MainActivity : AppCompatActivity() {
             "SIDE LOWER" to "SL",
             "SIDE UPPER" to "SU"
         )
+        private val SEAT_PAIRS = listOf("No Preference" to "", "Window Seat" to "WS")
         private val MEAL_PAIRS = listOf("Select Meal" to "V", "Veg" to "V", "Non-Veg" to "N", "No Food" to "D")
         private val CONCESSION_PAIRS = listOf("Avail Concession" to "NO", "Yes" to "YES")
         private val NATIONALITIES = listOf("India", "Other")
@@ -395,6 +397,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSpinners() {
         spinnerClass.adapter = makeDarkSpinnerAdapter(CLASS_CODES)
+        spinnerClass.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                for (i in 0 until passengersContainer.childCount) {
+                    val spinner = passengersContainer.getChildAt(i).findViewById<Spinner>(R.id.spinnerPsgnBerth)
+                    bindPreference(spinner, selectedPreference(spinner))
+                }
+            }
+        }
         spinnerQuota.adapter = makeDarkSpinnerAdapter(QUOTA_PAIRS.map { it.first })
         spinnerAutoRefresh.adapter = makeDarkSpinnerAdapter(REFRESH_OPTIONS.map { it.first })
         spinnerUpiApp.adapter = makeDarkSpinnerAdapter(UPI_PAIRS.map { it.first })
@@ -556,7 +567,7 @@ class MainActivity : AppCompatActivity() {
         btnBookNow.setOnClickListener {
             if (saveFormFromUi()) {
                 scheduledTriggerKeyFired = ""
-                openLiveBookingWebView(autoRunCaptureHint = false)
+                openLiveBookingWebView(autoRunCaptureHint = false, freshBooking = true)
             }
         }
     }
@@ -690,6 +701,21 @@ class MainActivity : AppCompatActivity() {
         refreshFormLockVisibility()
     }
 
+    private fun selectedPreference(spinner: Spinner): String {
+        val choices = if (spinner.tag == "seat") SEAT_PAIRS else BERTH_PAIRS
+        return choices.getOrNull(spinner.selectedItemPosition)?.second.orEmpty()
+    }
+
+    private fun bindPreference(spinner: Spinner, savedCode: String) {
+        val seating = spinnerClass.selectedItem?.toString().orEmpty() in setOf("2S", "CC", "EC", "EA")
+        val mode = if (seating) "seat" else "berth"
+        if (spinner.tag == mode) return
+        val choices = if (seating) SEAT_PAIRS else BERTH_PAIRS
+        spinner.tag = mode
+        spinner.adapter = makeDarkSpinnerAdapter(choices.map { it.first })
+        spinner.setSelection(choices.indexOfFirst { it.second == savedCode }.coerceAtLeast(0), false)
+    }
+
     private fun addPassengerRowView(data: JSONObject) {
         val row = LayoutInflater.from(this).inflate(R.layout.item_passenger_row, passengersContainer, false)
         val tvTitle = row.findViewById<TextView>(R.id.tvPassengerTitle)
@@ -705,10 +731,18 @@ class MainActivity : AppCompatActivity() {
         val spNat = row.findViewById<Spinner>(R.id.spinnerPsgnNationality)
 
         spGender.adapter = makeDarkSpinnerAdapter(GENDER_PAIRS.map { it.first })
-        spBerth.adapter = makeDarkSpinnerAdapter(BERTH_PAIRS.map { it.first })
+        bindPreference(spBerth, data.optString("berth", "LB"))
         spMeal.adapter = makeDarkSpinnerAdapter(MEAL_PAIRS.map { it.first })
         spConc.adapter = makeDarkSpinnerAdapter(CONCESSION_PAIRS.map { it.first })
-        spNat.adapter = makeDarkSpinnerAdapter(NATIONALITIES)
+        // Keep imported country names intact instead of silently falling back to India.
+        val savedCountry = data.optString("nationality", "India").trim()
+        val country = when (savedCountry.uppercase()) {
+            "INDIA", "INDIAN", "IN", "IND" -> "India"
+            "", "OTHER" -> "Other"
+            else -> savedCountry
+        }
+        val nationalities = (NATIONALITIES + country).distinct()
+        spNat.adapter = makeDarkSpinnerAdapter(nationalities)
 
         etName.setText(data.optString("name", ""))
         val ageVal = data.optInt("age", 0)
@@ -719,17 +753,13 @@ class MainActivity : AppCompatActivity() {
         val gIdx = GENDER_PAIRS.indexOfFirst { it.second == data.optString("gender", "M") }.coerceAtLeast(0)
         spGender.setSelection(gIdx, false)
 
-        val bIdx = BERTH_PAIRS.indexOfFirst { it.second == data.optString("berth", "LB") }.coerceAtLeast(0)
-        spBerth.setSelection(bIdx, false)
-
         val mIdx = MEAL_PAIRS.indexOfFirst { it.second == data.optString("meal", "V") }.coerceAtLeast(0)
         spMeal.setSelection(mIdx, false)
 
         val cIdx = CONCESSION_PAIRS.indexOfFirst { it.second == data.optString("concession", "NO") }.coerceAtLeast(0)
         spConc.setSelection(cIdx, false)
 
-        val nIdx = NATIONALITIES.indexOfFirst { it.equals(data.optString("nationality", "India"), true) }.coerceAtLeast(0)
-        spNat.setSelection(nIdx, false)
+        spNat.setSelection(nationalities.indexOf(country), false)
 
         btnRemove.setOnClickListener {
             if (passengersContainer.childCount <= 1) {
@@ -811,21 +841,22 @@ class MainActivity : AppCompatActivity() {
             val ageStr = card.findViewById<EditText>(R.id.etPsgnAge).text.toString().trim()
             if (name.isEmpty() && ageStr.isEmpty()) continue
             val spG = card.findViewById<Spinner>(R.id.spinnerPsgnGender).selectedItemPosition
-            val spB = card.findViewById<Spinner>(R.id.spinnerPsgnBerth).selectedItemPosition
+            val spB = card.findViewById<Spinner>(R.id.spinnerPsgnBerth)
+            bindPreference(spB, selectedPreference(spB))
             val spM = card.findViewById<Spinner>(R.id.spinnerPsgnMeal).selectedItemPosition
             val spC = card.findViewById<Spinner>(R.id.spinnerPsgnConcession).selectedItemPosition
-            val spN = card.findViewById<Spinner>(R.id.spinnerPsgnNationality).selectedItemPosition
+            val spN = card.findViewById<Spinner>(R.id.spinnerPsgnNationality).selectedItem?.toString()
 
             paxArray.put(JSONObject().apply {
                 put("name", name)
                 put("age", ageStr.toIntOrNull() ?: 25)
                 put("optBerth", card.findViewById<CheckBox>(R.id.cbOptBerth).isChecked)
                 put("gender", GENDER_PAIRS.getOrNull(spG)?.second ?: "M")
-                put("berth", BERTH_PAIRS.getOrNull(spB)?.second ?: "")
+                put("berth", selectedPreference(spB))
                 put("meal", MEAL_PAIRS.getOrNull(spM)?.second ?: "V")
                 put("concession", CONCESSION_PAIRS.getOrNull(spC)?.second ?: "NO")
                 put("bedRoll", card.findViewById<CheckBox>(R.id.cbBedRoll).isChecked)
-                put("nationality", NATIONALITIES.getOrNull(spN) ?: "India")
+                put("nationality", spN ?: "Other")
             })
         }
 
@@ -938,47 +969,124 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun attachOnlineStationAutocomplete(field: AutoCompleteTextView) {
-        val adapter = ArrayAdapter(this, R.layout.spinner_dropdown_dark, mutableListOf<String>())
-        field.setAdapter(adapter)
-        var pendingRunnable: Runnable? = null
-
-        field.setOnItemClickListener { _, _, _, _ ->
-            suppressStationAutocomplete = true
+        // Only this popup owns the results. AutoCompleteTextView's asynchronous
+        // adapter filter would otherwise race local and network suggestions.
+        field.setSelectAllOnFocus(true)
+        val popup = android.widget.ListPopupWindow(this).apply {
+            anchorView = field
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xff141422.toInt()))
+            inputMethodMode = android.widget.ListPopupWindow.INPUT_METHOD_NEEDED
+        }
+        var revision = 0
+        var pending: Runnable? = null
+        popup.setOnDismissListener { revision++ }
+        fun cancel() {
+            revision++
+            pending?.let { clockHandler.removeCallbacks(it) }
+            pending = null
+            popup.dismiss()
             field.dismissDropDown()
-            clockHandler.postDelayed({ suppressStationAutocomplete = false }, 120L)
+        }
+        fun code(station: String) = station.substringAfterLast(" - ").trim().uppercase()
+        fun saved(key: String): List<String> {
+            val entries = JSONArray(appPrefs.getString(key, "[]") ?: "[]")
+            return List(entries.length()) { entries.getString(it) }
+        }
+        fun store(key: String, stations: List<String>) {
+            appPrefs.edit().putString(key, JSONArray(stations.distinctBy { code(it) }).toString()).apply()
+        }
+        val recent = "station_history"
+        val favourites = "station_favourites"
+        fun choose(station: String) {
+            cancel()
+            field.setText(station, false)
+            field.setSelection(station.length)
+            store(recent, (listOf(station) + saved(recent)).distinctBy { code(it) }.take(10))
+            val ime = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            ime?.hideSoftInputFromWindow(field.windowToken, 0)
+            field.clearFocus()
+        }
+        popup.setOnItemClickListener { parent, _, position, _ ->
+            choose(parent.getItemAtPosition(position) as String)
+        }
+        field.onFocusChangeListener = View.OnFocusChangeListener { _, focused ->
+            if (!focused) cancel()
+        }
+        field.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = cancel()
+        })
+
+        val shortcuts = TextView(this).apply {
+            text = "★ Favourites  ·  Recent stations"
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            setTextColor(0xffc4b5fd.toInt())
+            minHeight = (48 * resources.displayMetrics.density).toInt()
+            isClickable = true
+            isFocusable = true
+        }
+        val container = field.parent as LinearLayout
+        container.addView(shortcuts, container.indexOfChild(field) + 1,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        shortcuts.setOnClickListener {
+            cancel()
+            val current = field.text.toString().trim().uppercase()
+            val stars = saved(favourites)
+            val items = (stars + saved(recent)).distinctBy { code(it) }
+            val labels = items.map { if (it in stars) "★  $it" else "Recent  ·  $it" }
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("Favourite and recent stations")
+                .setNegativeButton("Close", null)
+                .setNeutralButton("Clear recent") { _, _ -> store(recent, emptyList()) }
+            if (items.isEmpty()) dialog.setMessage("Select a station from suggestions, then tap ★ to save it.")
+            else dialog.setItems(labels.toTypedArray()) { _, index -> choose(items[index]) }
+            if (current.matches(Regex(".+ - [A-Z0-9]{2,5}"))) {
+                val exists = stars.any { code(it) == code(current) }
+                dialog.setPositiveButton(if (exists) "Unstar " + code(current) else "Star " + code(current)) { _, _ ->
+                    store(favourites, if (exists) stars.filterNot { code(it) == code(current) } else listOf(current) + stars)
+                }
+            }
+            dialog.show()
         }
 
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
-                if (suppressStationAutocomplete) return
-                val q = s?.toString()?.trim().orEmpty()
-                pendingRunnable?.let { clockHandler.removeCallbacks(it) }
-                if (q.length < 2) return
-
+                cancel()
+                if (suppressStationAutocomplete || field.isPerformingCompletion || !field.hasFocus()) return
+                val q = s?.toString()?.trim()?.uppercase().orEmpty()
+                if (q.length < 2 || q.contains(" - ")) return
+                val request = revision
+                val local = (saved(favourites) + saved(recent) + TOP_STATION_SUGGESTIONS)
+                    .filter { it.contains(q, ignoreCase = true) }
+                fun display(matches: List<String>) {
+                    if (request != revision || isFinishing || isDestroyed || !field.isShown ||
+                        !field.hasFocus() || !field.hasWindowFocus() || field.text.toString().trim().uppercase() != q) return
+                    val rows = matches.distinctBy { code(it) }.sortedBy {
+                        when {
+                            code(it) == q -> 0
+                            code(it).startsWith(q) -> 1
+                            it.startsWith(q) -> 2
+                            else -> 3
+                        }
+                    }.take(12)
+                    if (rows.isEmpty()) return
+                    popup.width = field.width
+                    popup.height = minOf(field.dropDownHeight, (rows.size * 54 * resources.displayMetrics.density).toInt())
+                        .takeIf { it > 0 } ?: android.widget.ListPopupWindow.WRAP_CONTENT
+                    popup.setAdapter(ArrayAdapter(this@MainActivity, R.layout.spinner_dropdown_dark, rows))
+                    popup.show()
+                }
+                display(local)
                 val task = Runnable {
                     thread {
                         val online = fetchStationSuggestionsOnline(q)
-                        val localMatches = TOP_STATION_SUGGESTIONS.filter {
-                            it.contains(q, ignoreCase = true)
-                        }
-                        val merged = (online + localMatches).distinct().take(12)
-                        runOnUiThread {
-                            if (suppressStationAutocomplete || isFinishing) return@runOnUiThread
-                            if (merged.isNotEmpty() && field.hasFocus()) {
-                                adapter.clear()
-                                adapter.addAll(merged)
-                                adapter.notifyDataSetChanged()
-                                if (!field.isPopupShowing) {
-                                    field.showDropDown()
-                                }
-                            }
-                        }
+                        runOnUiThread { if (online.isNotEmpty()) display(local + online) }
                     }
                 }
-                pendingRunnable = task
-                clockHandler.postDelayed(task, 260L)
+                pending = task
+                clockHandler.postDelayed(task, 220L)
             }
         })
     }
@@ -1324,7 +1432,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null) {
+    private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null, freshBooking: Boolean = false) {
         val profile = formProfileManager.getActiveProfile()
         val srcCode = formProfileManager.extractStationCode(profile.optString("srcStation"))
         val dstCode = formProfileManager.extractStationCode(profile.optString("dstStation"))
@@ -1338,8 +1446,11 @@ class MainActivity : AppCompatActivity() {
         val safeUrl = (overrideUrl ?: storedUrl).let {
             if (it.contains("/eticket", ignoreCase = true)) it else DEFAULT_URL
         }
-        if (webView.url.isNullOrBlank() || overrideUrl != null) {
+        if (freshBooking || webView.url.isNullOrBlank() || overrideUrl != null) {
+            webGeneration++
             webView.loadUrl(safeUrl)
+        } else if (!isWebAutoFillPaused) {
+            injectAndRunAutoFill()
         }
         if (autoRunCaptureHint) {
             executeFormCapture()
@@ -1417,28 +1528,34 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                webGeneration++
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 cookieManager.flush()
+                if (url != webView.url || !webBookingOverlay.isShown) return
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 700L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1850L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 3600L)
+                    scheduleAutoFill(700L)
+                    scheduleAutoFill(1850L)
+                    scheduleAutoFill(3600L)
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 400L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1200L)
+                    scheduleAutoFill(400L)
+                    scheduleAutoFill(1200L)
                 }
             }
         }
 
         btnCloseWebBooking.setOnClickListener {
-            webBookingOverlay.visibility = View.GONE
+            closeBookingOverlay()
         }
 
         btnToggleAutoFill.setOnClickListener {
@@ -1452,6 +1569,7 @@ class MainActivity : AppCompatActivity() {
                 null
             )
             if (isWebAutoFillPaused) {
+                webView.evaluateJavascript("if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
                 Toast.makeText(this, "Manual Mode: Touch & fill any field freely", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Auto-Fill Active", Toast.LENGTH_SHORT).show()
@@ -1590,8 +1708,23 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(jsCall, null)
     }
 
+    private fun scheduleAutoFill(delay: Long) {
+        val generation = webGeneration
+        clockHandler.postDelayed({
+            if (generation == webGeneration) injectAndRunAutoFill()
+        }, delay)
+    }
+
+    private fun closeBookingOverlay() {
+        webGeneration++
+        webView.evaluateJavascript("window.__tatkalManualPaused = true; if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
+        webBookingOverlay.visibility = View.GONE
+    }
+
     private fun injectAndRunAutoFill() {
-        if (isWebAutoFillPaused) return
+        if (isWebAutoFillPaused || !webBookingOverlay.isShown || isFinishing || isDestroyed) return
+        val origin = android.net.Uri.parse(webView.url ?: return)
+        if (origin.scheme != "https" || origin.host != "www.irctc.co.in" || origin.port !in listOf(-1, 443)) return
         val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
             cachedAutoFillJs = it
         }
@@ -1599,6 +1732,10 @@ class MainActivity : AppCompatActivity() {
         val savedSelectorsJson = selectorManager.getSelectorsJson()
 
         val jsCall = buildString {
+            append("if (window.location.origin === 'https://www.irctc.co.in') {\n")
+            if (packageName == "com.tatkal.auto.debug" && getSharedPreferences("diagnostics", MODE_PRIVATE).getBoolean("enabled", true)) {
+                append("window.__railExecution = window.__railExecution || [];\n")
+            }
             append("window.__tatkalManualPaused = ")
             append(isWebAutoFillPaused)
             append(";\n")
@@ -1609,7 +1746,7 @@ class MainActivity : AppCompatActivity() {
             append(JSONObject.quote(userConfigJson))
             append(", ")
             append(JSONObject.quote(savedSelectorsJson))
-            append("); }")
+            append("); } }\n//# sourceURL=rail-autofill.js")
         }
 
         webView.evaluateJavascript(jsCall, null)
@@ -1749,7 +1886,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     webBookingOverlay.visibility == View.VISIBLE && webView.canGoBack() -> webView.goBack()
-                    webBookingOverlay.visibility == View.VISIBLE -> webBookingOverlay.visibility = View.GONE
+                    webBookingOverlay.visibility == View.VISIBLE -> closeBookingOverlay()
                     trainPickerOverlay.visibility == View.VISIBLE -> trainPickerOverlay.visibility = View.GONE
                     tabLayout.selectedTabPosition != 0 -> tabLayout.getTabAt(0)?.select()
                     else -> {

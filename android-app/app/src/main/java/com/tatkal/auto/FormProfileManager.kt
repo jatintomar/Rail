@@ -391,6 +391,7 @@ class FormProfileManager(context: Context) {
     private fun normalizeBerth(raw: String): String {
         val u = raw.trim().uppercase()
         return when {
+            u == "WS" || u.contains("WINDOW") -> "WS"
             u.contains("SL") || u.contains("SIDE LOWER") -> "SL"
             u.contains("SU") || u.contains("SIDE UPPER") -> "SU"
             u.contains("LB") || u.contains("LOWER") -> "LB"
