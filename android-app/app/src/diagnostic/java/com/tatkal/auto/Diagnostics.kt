@@ -26,15 +26,23 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
     private var lastRoute = ""
     private var since = 0L
     private var lastSnapshot = 0L
+    private var followUp = false
+    private var sessionStart = System.currentTimeMillis()
+    private var previous: JSONObject? = null
+    private val seat = "SL|[123]A|3E|2S|CC|EC|EA"
+    private val control = "(?:class_(?:$seat)|availability|search|fare|payment|login|book|date|from|to|calendar_cell|calendar|other)"
+    private val controlState = Regex("$control:(visible|hidden|disabled|selected)")
+    private val safeDetail = Regex("$control|img|link|script|video|audio|unknown|" +
+        "(?:not_callable|property_access|undefined_symbol|syntax|unknown):(?:site|external|unknown):[0-9]{1,8}:[0-9]{1,8}")
     private val allowed = setOf("trusted_click","trusted_change","trusted_input",
         "synthetic_click","synthetic_change","synthetic_input","type_error","js_error",
-        "promise_error","invalid_from","invalid_to","invalid_date")
+        "promise_error","resource_error","invalid_from","invalid_to","invalid_date")
     private val routes = setOf("train-search","train-list","passenger","review","payment","other")
 
     override fun onCreate() {
         super.onCreate()
         enabled = prefs.getBoolean("enabled", true)
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        val priorHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             if (enabled) runCatching {
                 val kind = when (error) {
@@ -46,7 +54,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 val line = error.stackTrace.firstOrNull { it.className.startsWith("com.tatkal.auto.") }?.lineNumber
                 crash.writeText("${System.currentTimeMillis()} $kind line=$line")
             }
-            previous?.uncaughtException(thread, error)
+            priorHandler?.uncaughtException(thread, error)
         }
         registerActivityLifecycleCallbacks(this)
     }
@@ -59,7 +67,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
         if (!enabled) return
         runCatching {
             if (log.length() > 512000) log.writeText(log.readLines().takeLast(150).joinToString("\n", postfix="\n"))
-            log.appendText(data.put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
+            log.appendText(data.put("schema",2).put("sessionStart",sessionStart).put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
         }.onFailure { enabled = false; toast("Recording stopped. Storage unavailable.") }
     }
 
@@ -79,6 +87,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 return@evaluateJavascript
             }
             val route = obj.optString("route").takeIf { it in routes } ?: "other"
+            if (route == "train-search" && lastRoute != route) sessionStart = System.currentTimeMillis()
             if (route != lastRoute) {
                 add("page", JSONObject().put("route", route).put("previousMs", if (since == 0L) 0L else start-since))
                 since = start
@@ -108,16 +117,41 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             }
             fun codes(key: String): List<String> {
                 val list = obj.optJSONArray(key) ?: return emptyList()
-                return (0 until minOf(16,list.length())).map { list.optString(it) }.filter { it in allowed }
+                return (0 until minOf(32,list.length())).map { list.optString(it) }.filter { it in allowed }
             }
             val errors = codes("errors")
             val events = codes("events")
-            val state = "$route|$fields|$errors"
+            val controls = JSONArray()
+            val list = obj.optJSONArray("controls") ?: JSONArray()
+            for (i in 0 until minOf(64, list.length())) {
+                val item = list.optString(i)
+                if (controlState.matches(item)) controls.put(item)
+            }
+            val expectedClass = obj.optString("expectedClass").takeIf { Regex(seat).matches(it) }
+            val ui = JSONObject().put("route",route).put("fields",fields)
+                .put("controls",controls).put("expectedClass",expectedClass)
+            val details = obj.optJSONArray("details")
+            val actions = obj.optJSONArray("events")
+            val trace = JSONArray()
+            for (i in 0 until minOf(32, actions?.length() ?: 0)) {
+                val action = actions?.optString(i) ?: continue
+                if (action !in allowed) continue
+                val detail = details?.optString(i)?.takeIf { safeDetail.matches(it) } ?: "unknown"
+                trace.put(JSONObject().put("action",action).put("detail",detail))
+            }
+            val state = "$ui|$errors"
             val failed = errors.isNotEmpty() || events.any { it.endsWith("_error") }
-            val snapshot = manual || state != lastState || (failed && start-lastSnapshot > 5000)
+            val incident = events.any { it.endsWith("_error") } || (failed && state != lastState)
+            val snapshot = manual || followUp || incident || state != lastState || (failed && start-lastSnapshot > 5000)
             if (snapshot || events.isNotEmpty()) {
                 val row = JSONObject().put("route",route).put("actions",JSONArray(events))
+                    .put("trace",trace).put("controls",controls).put("expectedClass",expectedClass)
+                    .put("documentLoadMs",obj.optLong("loadMs").coerceIn(0L,3600000L))
                     .put("errors",JSONArray(errors)).put("sampleMs",SystemClock.elapsedRealtime()-start)
+                if (incident) row.put("before",previous)
+                if (followUp) row.put("afterError",true)
+                followUp = incident
+                previous = ui
                 if (snapshot) {
                     row.put("fields",fields)
                     lastSnapshot = start
@@ -144,16 +178,18 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                 zip.closeEntry()
             }
             val errors = data.filter { it.optString("event") == "error" }
-            entry("summary.json",JSONObject().put("records",data.size).put("errorSamples",errors.size)
+            entry("summary.json",JSONObject().put("schema",2).put("records",data.size).put("errorSamples",errors.size)
                 .put("androidApi",Build.VERSION.SDK_INT).toString())
             entry("events.json",JSONArray(data).toString())
             entry("errors.log",errors.joinToString("\n") + "\n" + if (crash.exists()) crash.readText() else "")
             entry("performance.json",JSONArray(data.map { JSONObject().put("timeMs",it.optLong("timeMs"))
-                .put("sampleMs",it.opt("sampleMs")).put("previousMs",it.opt("previousMs")) }).toString())
+                .put("documentLoadMs",it.opt("documentLoadMs")).put("sampleMs",it.opt("sampleMs")).put("previousMs",it.opt("previousMs")) }).toString())
             data.forEachIndexed { index, row ->
                 val fields = row.optJSONArray("fields") ?: return@forEachIndexed
                 val html = StringBuilder("<!doctype html><meta charset=utf-8><title>UI snapshot</title>")
                 html.append("<h1>").append(row.optString("route")).append("</h1>")
+                html.append("<section><h2>Controls on page</h2><pre>")
+                    .append(android.text.TextUtils.htmlEncode(row.optString("controls","[]"))).append("</pre></section>")
                 for (i in 0 until fields.length()) {
                     val f = fields.getJSONObject(i)
                     html.append("<section><h2>").append(f.getString("label")).append("</h2><pre>")
@@ -204,13 +240,15 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                     val warnings = data.count { it.optString("fields").contains("mismatch") }
                     val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
                         "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs")
-                    AlertDialog.Builder(a).setTitle("Debug Center · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
+                    AlertDialog.Builder(a).setTitle("Debug Center V2 · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
                         .setItems(choices) { _, i -> when (i) {
                             0 -> {
                                 enabled = !enabled
                                 prefs.edit().putBoolean("enabled",enabled).apply()
                                 generation++
                                 lastState = ""
+                                previous = null
+                                followUp = false
                                 if (!enabled) a.findViewById<WebView>(R.id.webView)?.evaluateJavascript(
                                     "window.__railDiagnosticsV1?.stop()",null)
                             }
@@ -222,6 +260,8 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                             5 -> AlertDialog.Builder(a).setMessage("Delete local logs and cached report?")
                                 .setNegativeButton("Cancel",null).setPositiveButton("Clear") { _,_ ->
                                     generation++
+                                    previous = null
+                                    followUp = false
                                     log.delete()
                                     crash.delete()
                                     archive.delete()
@@ -246,6 +286,9 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
             handler.removeCallbacks(tick)
             active = null
             generation++
+            previous = null
+            followUp = false
+            lastState = ""
             since = 0L
             lastRoute = ""
         }
