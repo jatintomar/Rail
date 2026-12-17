@@ -275,6 +275,41 @@
       if (noBtn || yesBtn) {
         const isSel = b => Boolean(b && (b.checked || b.getAttribute?.("aria-checked")==="true" || b.getAttribute?.("aria-pressed")==="true"));
         insState = isSel(yesBtn) ? "yes" : isSel(noBtn) ? "no" : "unselected";
+      } else {
+        const insBoxMatch = n => {
+          const texts = [
+            n.getAttribute?.("aria-label") || "",
+            ...(Array.from(n.labels || []).map(l => l.textContent || ""))
+          ];
+          const lbl = n.closest?.("label");
+          if (lbl && lbl.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length === 1) {
+            texts.push(lbl.innerText || lbl.textContent || "");
+          }
+          for (let p = n.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+            if (p.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
+            texts.push(p.innerText || p.textContent || "");
+          }
+          return texts.some(raw => {
+            const clean = String(raw || "").replace(/\s+/g, " ").trim();
+            return clean.length < 260 && /travel\s*insurance/i.test(clean) && !/auto[\s_-]*upgrad/i.test(clean);
+          });
+        };
+        const insBox = Array.from(document.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]')).find(n => {
+          if (!insBoxMatch(n)) return false;
+          if (visible(n)) return true;
+          if (Array.from(n.labels || []).some(visible)) return true;
+          const lbl = n.closest?.("label");
+          if (lbl && visible(lbl)) return true;
+          for (let p = n.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+            if (p.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
+            if (visible(p)) return true;
+          }
+          return false;
+        });
+        if (insBox) {
+          const isChecked = insBox.type === "checkbox" ? Boolean(insBox.checked) : insBox.getAttribute?.("aria-checked") === "true";
+          insState = isChecked ? "yes" : "no";
+        }
       }
     }
     let upiState = "missing";

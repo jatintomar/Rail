@@ -125,6 +125,29 @@ assert.equal(run(),null);
     assert.deepEqual(second.events, ["http_error"]);
     assert.deepEqual(second.details, ["503:availability"]);
     assert(!JSON.stringify(second).includes("SECRET_PAX"));
+
+    // BETA Travel Insurance checkbox detection (checked -> "yes", unchecked -> "no")
+    const insBox = {
+      type: "checkbox",
+      checked: false,
+      getClientRects: () => [],
+      getAttribute: () => null,
+      parentElement: {
+        getClientRects: () => [1],
+        innerText: "I opt for Travel Insurance (₹0.45/person) and accept the Terms & Conditions.",
+        querySelectorAll: () => [insBox]
+      }
+    };
+    const origQsa = extDoc.querySelectorAll;
+    extDoc.querySelectorAll = sel => {
+      if (sel.includes('type="checkbox"') || sel.includes("type=checkbox")) return [insBox];
+      if (sel.includes("button")) return [upiBtn, fareBtn];
+      return origQsa(sel);
+    };
+    assert.equal(extRun().pageState.insurance, "no");
+    insBox.checked = true;
+    assert.equal(extRun().pageState.insurance, "yes");
+
     extWindow.__railDiagnosticsV1.stop();
     assert.equal(extWindow.fetch, origFetch);
     console.log("Diagnostic checks passed");

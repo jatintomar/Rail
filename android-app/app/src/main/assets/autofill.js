@@ -605,44 +605,84 @@
     return select.selectedIndex === index;
   }
 
+  function checkboxClickTarget(el) {
+    if (!el) return null;
+    if (isVisible(el)) return el;
+    var visLabel = Array.from(el.labels || []).find(isVisible);
+    if (visLabel) return visLabel;
+    var wrappedLabel = el.closest && el.closest("label");
+    if (wrappedLabel && isVisible(wrappedLabel)) return wrappedLabel;
+    for (var p = el.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
+      if (p.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
+      var roleNode = p.querySelector('[role="checkbox"],[role="switch"],label');
+      if (roleNode && isVisible(roleNode)) return roleNode;
+      if (isVisible(p)) return p;
+    }
+    return null;
+  }
+
+  function checkboxRowMatch(box, matcher, excludeMatcher) {
+    if (!box) return false;
+    var aria = normalized(box.getAttribute && box.getAttribute("aria-label"));
+    if (aria && matcher.test(aria) && (!excludeMatcher || !excludeMatcher.test(aria))) return true;
+    var lblMatch = Array.from(box.labels || []).some(function (l) {
+      var t = normalized(l.textContent);
+      return t && t.length < 260 && matcher.test(t) && (!excludeMatcher || !excludeMatcher.test(t));
+    });
+    if (lblMatch) return true;
+    var closestLabel = box.closest && box.closest("label");
+    if (closestLabel && closestLabel.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]').length === 1) {
+      var cTxt = normalized(closestLabel.innerText || closestLabel.textContent);
+      if (cTxt && cTxt.length < 260 && matcher.test(cTxt) && (!excludeMatcher || !excludeMatcher.test(cTxt))) return true;
+    }
+    for (var p = box.parentElement, i = 0; p && i < 5; p = p.parentElement, i++) {
+      if (p.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
+      var pTxt = normalized(p.innerText || p.textContent);
+      if (pTxt && pTxt.length < 260 && matcher.test(pTxt) && (!excludeMatcher || !excludeMatcher.test(pTxt))) return true;
+    }
+    return false;
+  }
+
   function preferenceControl(scope, selectors, key, label) {
-    var choices = Array.from(scope.querySelectorAll('input[type=checkbox],[role=checkbox]'));
+    var choices = Array.from(scope.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]'));
+    var exclude = /TRAVEL\s*INSURANCE|TERMS\s*&?\s*CONDITIONS/;
     var matches = choices.filter(function (box) {
-      if (label.test(normalized(box.getAttribute("aria-label")))) return true;
-      if (Array.from(box.labels || []).some(function (l) { return label.test(normalized(l.textContent)); })) return true;
-      for (var p = box.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) {
-        if (p.querySelectorAll('input[type=checkbox],[role=checkbox]').length !== 1) break;
-        if (label.test(normalized(p.textContent))) return true;
-      }
-      return false;
+      return checkboxRowMatch(box, label, exclude);
     });
     if (matches.length) return matches.length === 1 ? matches[0] : null;
     var fallback = resolveField(scope, selectors, key);
     if (!fallback) return null;
-    var box = fallback.matches('input[type=checkbox],[role=checkbox]') ? fallback :
-      fallback.querySelector('input[type=checkbox],[role=checkbox]');
-    if (!box || !label.test(normalized(fieldIdentity(box))) &&
-        !label.test(normalized(fieldIdentity(fallback)))) return null;
+    var box = fallback.matches('input[type="checkbox"],[role="checkbox"],[role="switch"]') ? fallback :
+      fallback.querySelector('input[type="checkbox"],[role="checkbox"],[role="switch"]');
+    if (!box || (!label.test(normalized(fieldIdentity(box))) &&
+        !label.test(normalized(fieldIdentity(fallback))))) return null;
     return box;
   }
 
   function setCheckboxValue(el, desiredState) {
     if (!el || typeof desiredState !== "boolean" || isUserLockedNode(el) ||
-        el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+        el.disabled || (el.getAttribute && el.getAttribute("aria-disabled") === "true")) return false;
     function checked() {
-      return el.type === "checkbox" ? el.checked : el.getAttribute("aria-checked") === "true";
+      return el.type === "checkbox" ? Boolean(el.checked) : (el.getAttribute && el.getAttribute("aria-checked") === "true");
     }
     if (checked() === desiredState) return false;
-    if (el.type !== "checkbox" && !/^(true|false)$/.test(el.getAttribute("aria-checked"))) return false;
-    var target = isVisible(el) ? el : Array.from(el.labels || []).find(isVisible);
+    if (el.type !== "checkbox" && !/^(true|false)$/.test((el.getAttribute && el.getAttribute("aria-checked")) || "")) return false;
+    var target = checkboxClickTarget(el);
     if (!target || isUserLockedNode(target)) return false;
-    // Native click already dispatches input and change. Never toggle twice.
-    if (el.getAttribute("data-rail-pref") === String(desiredState)) return false;
-    el.setAttribute("data-rail-pref", String(desiredState));
-    // Browser-generated change events from click() can be trusted even for
-    // a programmatic toggle. Ignore only this synchronous change.
-    el.setAttribute("data-rail-toggling", "true");
-    try { target.click(); } finally { el.removeAttribute("data-rail-toggling"); }
+    // Allow re-enforcing if the page resets the state later, while avoiding double-toggle within 400ms.
+    var lastAt = Number((el.getAttribute && el.getAttribute("data-rail-toggle-at")) || "0");
+    if (el.getAttribute && el.getAttribute("data-rail-pref") === String(desiredState) &&
+        Date.now() - lastAt < 400) return false;
+    if (el.setAttribute) {
+      el.setAttribute("data-rail-pref", String(desiredState));
+      el.setAttribute("data-rail-toggle-at", String(Date.now()));
+      el.setAttribute("data-rail-toggling", "true");
+    }
+    if (target !== el && target.setAttribute) target.setAttribute("data-rail-toggling", "true");
+    try { target.click(); } finally {
+      if (el.removeAttribute) el.removeAttribute("data-rail-toggling");
+      if (target !== el && target.removeAttribute) target.removeAttribute("data-rail-toggling");
+    }
     return checked() === desiredState;
   }
 
@@ -1221,15 +1261,13 @@
       return;
     }
 
-    var txt = (dateCard.innerText || dateCard.textContent || "").toLowerCase();
-    var alreadyMatched = new RegExp("\\b0?" + dayNum + "\\s+" + monthShort + "\\s+" + year + "\\b", "i").test(txt);
-    if (alreadyMatched) {
+    if (dateMatches(dateCard, rawJourneyDate)) {
       if (onDone) onDone(false);
       return;
     }
 
     var doc = dateCard.ownerDocument || document;
-    var header = new RegExp("\\b(?:" + monthFull + "|" + monthShort + ")\\s+" + year + "\\b", "i");
+    var header = new RegExp("\\b(?:" + monthFull + "|" + monthShort + ")[a-z]*[\\s,/-]*" + year + "\\b", "i");
     function calendar() {
       var grids = Array.from(doc.querySelectorAll('[role="grid"], .p-datepicker-calendar, [class*="calendar"] table'))
         .filter(function (grid) { return isVisible(grid) && grid.querySelector('td,[role="gridcell"]'); });
@@ -1239,9 +1277,9 @@
       )).filter(function (box) {
         if (!isVisible(box)) return false;
         var text = box.innerText || box.textContent || "";
-        return /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}\b/i.test(text) &&
+        return /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,/-]*\d{4}\b/i.test(text) &&
           /\b(?:mon|tue|wed|thu|fri|sat|sun|su|mo|tu|we|th|fr|sa)\b/i.test(text) &&
-          Boolean(box.querySelector('button, td, [role="gridcell"], div[tabindex], div.cursor-pointer'));
+          Boolean(box.querySelector('button, td, a, [role="gridcell"], div[tabindex], div.cursor-pointer'));
       });
       return tailwindOverlays.length ? tailwindOverlays[tailwindOverlays.length - 1] : null;
     }
@@ -1254,31 +1292,54 @@
         return onDone(false);
       }
       var panel = grid;
-      for (var level = 0; level < 5 && panel.parentElement; level++) {
-        if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{4}\b/i.test(panel.innerText || "")) break;
+      for (var level = 0; level < 7 && panel.parentElement; level++) {
+        var panelNorm = normalized(panel.innerText || panel.textContent || "");
+        if (/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,/-]*\d{4}\b/i.test(panelNorm)) break;
         panel = panel.parentElement;
       }
-      var rightMonth = header.test(grid.getAttribute("aria-label") || panel.innerText || "");
+      var headerText = normalized(
+        ((grid.getAttribute && grid.getAttribute("aria-label")) || "") + " " +
+        (panel.innerText || panel.textContent || "")
+      );
+      var rightMonth = header.test(headerText);
       var rawCells = Array.from(grid.querySelectorAll('[role="gridcell"],td'));
-      if (!rawCells.length) {
-        rawCells = Array.from(grid.querySelectorAll('button, div[tabindex], div.cursor-pointer, div[role="button"]'));
+      if (rawCells.length > 1) {
+        rawCells = rawCells.filter(function (cell) {
+          return !rawCells.some(function (other) {
+            return other !== cell && cell.contains && cell.contains(other);
+          });
+        });
       }
+      if (!rawCells.length) {
+        rawCells = Array.from(grid.querySelectorAll('button, a, div[tabindex], div.cursor-pointer, div[role="button"]'));
+      }
+      var disabledClassRe = /(?:^|\s)(?:outside|other-month|disabled|p-disabled|p-datepicker-other-month|pointer-events-none|cursor-not-allowed|line-through)(?:\s|$)/i;
       var days = rawCells.filter(function (cell) {
-        if (!isVisible(cell) || cell.closest('[aria-disabled=true], [disabled], .p-datepicker-other-month') ||
-            /outside|other-month|disabled|opacity-|pointer-events-none|cursor-not-allowed|line-through/i.test(cell.className || "")) return false;
-        var button = cell.querySelector("button, a") || cell;
-        if (button.disabled || button.getAttribute("aria-disabled") === "true") return false;
-        var stamp = button.getAttribute("data-date") || cell.getAttribute("data-date") || "";
-        var label = button.getAttribute("aria-label") || cell.getAttribute("aria-label") || "";
+        if (!isVisible(cell) || (cell.closest && cell.closest('[aria-disabled="true"], [disabled], .p-disabled, .p-datepicker-other-month'))) return false;
+        var cellCls = typeof cell.className === "string" ? cell.className : "";
+        if (disabledClassRe.test(cellCls)) return false;
+        var button = (cell.querySelector && cell.querySelector("button, a")) || cell;
+        var btnCls = button !== cell && typeof button.className === "string" ? button.className : "";
+        if (button.disabled ||
+            (button.getAttribute && button.getAttribute("aria-disabled") === "true") ||
+            (cell.getAttribute && cell.getAttribute("aria-disabled") === "true") ||
+            disabledClassRe.test(btnCls)) return false;
+        var stamp = (button.getAttribute && button.getAttribute("data-date")) ||
+          (cell.getAttribute && cell.getAttribute("data-date")) || "";
+        var label = (button.getAttribute && button.getAttribute("aria-label")) ||
+          (cell.getAttribute && cell.getAttribute("aria-label")) || "";
         if (/^\d{4}-\d\d-\d\d$/.test(stamp)) return stamp === rawJourneyDate;
         if (/\b\d{4}\b/.test(label)) {
           return dateMatches({innerText: label.replace(/,/g, "")}, rawJourneyDate) ||
-            new RegExp("\\b(?:" + monthFull + "|" + monthShort + ")\\s+0?" + dayNum + "(?:st|nd|rd|th)?,?\\s+" + year + "\\b","i").test(label);
+            new RegExp("\\b(?:" + monthFull + "|" + monthShort + ")[a-z]*\\s+0?" + dayNum + "(?:st|nd|rd|th)?,?\\s+" + year + "\\b","i").test(label) ||
+            new RegExp("\\b0?" + dayNum + "(?:st|nd|rd|th)?\\s+(?:" + monthFull + "|" + monthShort + ")[a-z]*,?\\s+" + year + "\\b","i").test(label);
         }
-        return rightMonth && String(cell.textContent || "").trim() === String(dayNum);
+        var btnTxt = String(button.textContent || "").trim();
+        var cellTxt = String(cell.textContent || "").trim();
+        return rightMonth && (btnTxt === String(dayNum) || cellTxt === String(dayNum));
       });
       if (days.length === 1) {
-        (days[0].querySelector("button, a") || days[0]).click();
+        ((days[0].querySelector && days[0].querySelector("button, a")) || days[0]).click();
         report.clickedActions.push("beta_date:" + rawJourneyDate);
         return scheduleStationTimer(function () {
           onDone(dateMatches(journeyDateCard(scope), rawJourneyDate));
@@ -1286,7 +1347,8 @@
       }
       railTrace("date",days.length ? "ambiguous" : "no_day");
       if (!rightMonth && attempt < 3) {
-        var title = (panel.innerText || "").match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{4})\b/i);
+        var title = normalized(panel.innerText || panel.textContent || "")
+          .match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,/-]*(\d{4})\b/i);
         var next = panel.querySelector('button[aria-label*="next" i],button[title*="next" i]');
         if (!next) {
           next = Array.from(panel.querySelectorAll("button")).filter(function (b) {
@@ -2169,18 +2231,30 @@
 
     var matches = [];
     var classCode = /\b(?:SL|[123]A|3E|2S|CC|EC|EA)\b/g;
-    var bookConfirmedRegex = /\b(?:AVAILABLE|AVL)\s*[-:]?\s*0*[1-9]\d*\b/;
+    var bookBtnRegex = /^(?:book(?:\s*now)?|proceed\s+to\s+book)$/i;
+    var bookConfirmedRegex = /\b(?:AVAILABLE|AVL|CURR(?:ENT)?[_\s-]*AV(?:AI)?L(?:ABLE)?)\s*[-:]?\s*0*[1-9]\d*\b/;
+    var avlStatusRegex = /\b(?:AVAILABLE|AVL|CURR(?:ENT)?[_\s-]*AV(?:AI)?L(?:ABLE)?|WL|RLWL|PQWL|TQWL|GNWL|RAC|REGRET|NOT\s+AVAILABLE)\b/;
+    function distinctClassCodes(upperText) {
+      var list = String(upperText || "").match(classCode) || [];
+      var uniq = [];
+      for (var i = 0; i < list.length; i++) {
+        if (uniq.indexOf(list[i]) === -1) uniq.push(list[i]);
+      }
+      return uniq;
+    }
+
     buttons.forEach(function (btn) {
-      if (!/^book(\s*now)?$/i.test(label(btn))) return;
+      if (!bookBtnRegex.test(label(btn))) return;
       var panel = trainPanel(btn);
       if (!panel) return;
       for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
-        if (tile.querySelectorAll("button").length > 5) break;
-        var text = (tile.innerText || "").toUpperCase();
-        var codes = text.match(classCode) || [];
-        if (!codes.length) continue;
-        if (codes.every(function (code) { return code === cls; }) &&
-            (!config.bookOnlyConfirm || bookConfirmedRegex.test(text))) {
+        var text = (tile.innerText || tile.textContent || "").toUpperCase();
+        var dCodes = distinctClassCodes(text);
+        if (dCodes.some(function (code) { return code !== cls; })) break;
+        if (!dCodes.length || dCodes.length !== 1 || dCodes[0] !== cls) continue;
+        var hasStatus = avlStatusRegex.test(text);
+        if (!hasStatus && tile.parentElement && tile.parentElement !== panel) continue;
+        if (!config.bookOnlyConfirm || bookConfirmedRegex.test(text)) {
           matches.push(btn);
         }
         break;
@@ -2188,19 +2262,34 @@
     });
     if (!matches.length) {
       buttons.forEach(function (btn) {
-        if (!/^book(\s*now)?$/i.test(label(btn))) return;
+        if (!bookBtnRegex.test(label(btn))) return;
         var panel = trainPanel(btn);
         if (!panel) return;
         var activeTabs = Array.from(panel.querySelectorAll('button,[role="button"],a')).filter(function (chip) {
           var code = extractBetaClassCode(label(chip));
           if (!code) return false;
           var clsName = typeof chip.className === "string" ? chip.className : "";
-          return chip.getAttribute("aria-selected") === "true" || chip.getAttribute("aria-pressed") === "true" ||
-            /\b(active|selected)\b/i.test(clsName);
+          return chip.getAttribute("aria-selected") === "true" ||
+            chip.getAttribute("aria-pressed") === "true" ||
+            chip.getAttribute("data-state") === "active" ||
+            /\b(active|selected|p-highlight)\b/i.test(clsName);
         }).map(function (chip) { return extractBetaClassCode(label(chip)); });
-        if (!activeTabs.length || activeTabs.some(function (c) { return c !== cls; })) return;
-        var boxText = ((btn.parentElement && btn.parentElement.innerText) || panel.innerText || "").toUpperCase();
-        var boxCodes = ((btn.parentElement && btn.parentElement.innerText) || "").toUpperCase().match(classCode) || [];
+        var panelBookBtns = buttons.filter(function (b) {
+          return bookBtnRegex.test(label(b)) && trainPanel(b) === panel;
+        });
+        var tabOk = activeTabs.length > 0 && activeTabs.every(function (c) { return c === cls; });
+        var avlCheckedOk = globalScope.__railAvailability === key && panelBookBtns.length === 1;
+        if (!tabOk && !avlCheckedOk) return;
+        var bestDrawer = btn.parentElement || panel;
+        for (var node = btn.parentElement; node && node !== panel; node = node.parentElement) {
+          var nText = (node.innerText || node.textContent || "").toUpperCase();
+          var nCodes = distinctClassCodes(nText);
+          if (nCodes.some(function (c) { return c !== cls; })) break;
+          bestDrawer = node;
+          if (avlStatusRegex.test(nText)) break;
+        }
+        var boxText = (bestDrawer.innerText || bestDrawer.textContent || panel.innerText || "").toUpperCase();
+        var boxCodes = distinctClassCodes((bestDrawer.innerText || bestDrawer.textContent || "").toUpperCase());
         if ((!boxCodes.length || boxCodes.every(function (c) { return c === cls; })) &&
             (!config.bookOnlyConfirm || bookConfirmedRegex.test(boxText))) {
           matches.push(btn);
@@ -2645,78 +2734,83 @@
     var psgnSection = scope.querySelector("app-passenger-input") || scope;
     if (isUserLockedNode(psgnSection)) return;
 
-    // Always keep Travel Insurance UNSELECTED / NO
+    // Always keep Travel Insurance UNSELECTED / NO across both <app-passenger-input> and outer BETA "Other preferences"
     var insHandled = false;
-    var insRadios = psgnSection.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]');
-    for (var i = 0; i < insRadios.length; i++) {
-      var r = insRadios[i];
-      if (isUserLockedNode(r)) continue;
-      var lbl = r.closest("label");
-      var lblText = lbl ? (lbl.textContent || "").toLowerCase() : "";
-      if (/\bno\b|don'?t\s*want/i.test(lblText) && !/yes/i.test(lblText)) {
-        insHandled = true;
-        if (!r.checked && !r.getAttribute("data-rail-ins-done")) {
-          r.setAttribute("data-rail-ins-done", "true");
-          r.click();
-          report.clickedActions.push("travel_insurance_no");
-          railTraceOnce("insurance_state", "insurance", "selected_no");
-        } else {
-          railTraceOnce("insurance_state", "insurance", "already_selected");
-        }
-        break;
-      }
-    }
-
-    if (!insHandled) {
-      var insBoxes = psgnSection.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="switch"]');
-      for (var ib = 0; ib < insBoxes.length; ib++) {
-        var box = insBoxes[ib];
-        if (isUserLockedNode(box) || !isVisible(box)) continue;
-        var boxWrap = (box.closest && box.closest("label, div, section")) || box;
-        var boxText = (boxWrap.innerText || boxWrap.textContent || fieldIdentity(box)).replace(/\s+/g, " ").trim();
-        if (boxText.length < 220 && /travel\s*insurance/i.test(boxText)) {
+    var insScopes = psgnSection === scope ? [scope] : [psgnSection, scope];
+    for (var isc = 0; isc < insScopes.length && !insHandled; isc++) {
+      var curInsScope = insScopes[isc];
+      var insRadios = curInsScope.querySelectorAll('input[type="radio"][name*="travelInsuranceOpted" i]');
+      for (var i = 0; i < insRadios.length; i++) {
+        var r = insRadios[i];
+        if (isUserLockedNode(r)) continue;
+        var lbl = r.closest("label");
+        var lblText = lbl ? (lbl.textContent || "").toLowerCase() : "";
+        if (/\bno\b|don'?t\s*want/i.test(lblText) && !/yes/i.test(lblText)) {
           insHandled = true;
-          var checkedNow = box.type === "checkbox" ? box.checked : box.getAttribute("aria-checked") === "true";
-          if (checkedNow && !box.getAttribute("data-rail-ins-done")) {
-            box.setAttribute("data-rail-ins-done", "true");
-            setCheckboxValue(box, false);
-            report.clickedActions.push("travel_insurance_unselected");
-            railTraceOnce("insurance_state", "insurance", "unselected");
+          if (!r.checked && !r.getAttribute("data-rail-ins-done")) {
+            r.setAttribute("data-rail-ins-done", "true");
+            r.click();
+            report.clickedActions.push("travel_insurance_no");
+            railTraceOnce("insurance_state", "insurance", "selected_no");
           } else {
             railTraceOnce("insurance_state", "insurance", "already_selected");
           }
           break;
         }
       }
-    }
 
-    if (!insHandled) {
-      var insBlocks = psgnSection.querySelectorAll("div, section, fieldset");
-      for (var s = 0; s < insBlocks.length; s++) {
-        var blk = insBlocks[s];
-        if (!isVisible(blk)) continue;
-        var bTxt = (blk.innerText || blk.textContent || "").replace(/\s+/g, " ").trim();
-        if (!bTxt || bTxt.length > 260 || !/travel\s*insurance/i.test(bTxt)) continue;
-        if (/\bfare\b|\bpassenger\s*\(/i.test(bTxt)) continue;
-        var noOpts = blk.querySelectorAll('button, [role="button"], [role="radio"], label, input[type="radio"]');
-        for (var o = 0; o < noOpts.length; o++) {
-          var opt = noOpts[o];
-          if (isUserLockedNode(opt) || !isVisible(opt)) continue;
-          var oTxt = (opt.innerText || opt.textContent || opt.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
-          if (/^(no|no,\s*i\s*don'?t\s*want(\s*travel\s*insurance)?)$/.test(oTxt)) {
-            if (!isControlSelected(opt) && !opt.getAttribute("data-rail-ins-done")) {
-              opt.setAttribute("data-rail-ins-done", "true");
-              opt.click();
-              report.clickedActions.push("travel_insurance_no");
-              railTraceOnce("insurance_state", "insurance", "selected_no");
-            } else {
-              railTraceOnce("insurance_state", "insurance", "already_selected");
+      if (!insHandled) {
+        var insBoxes = curInsScope.querySelectorAll('input[type="checkbox"], [role="checkbox"], [role="switch"]');
+        for (var ib = 0; ib < insBoxes.length; ib++) {
+          var box = insBoxes[ib];
+          if (isUserLockedNode(box)) continue;
+          var matchedIns = checkboxRowMatch(box, /TRAVEL\s*INSURANCE|OPT\s*FOR\s*TRAVEL\s*INSURANCE/, /AUTO[\s_-]*UPGRAD|CONFIRM(?:ED)?\s*BERTHS/) ||
+            /travel\s*insurance/i.test(fieldIdentity(box));
+          if (!matchedIns) continue;
+          var boxTarget = checkboxClickTarget(box);
+          if (!boxTarget || isUserLockedNode(boxTarget)) continue;
+          insHandled = true;
+          var checkedNow = box.type === "checkbox" ? Boolean(box.checked) : (box.getAttribute && box.getAttribute("aria-checked") === "true");
+          if (checkedNow) {
+            if (setCheckboxValue(box, false)) {
+              report.clickedActions.push("travel_insurance_unselected");
+              railTraceOnce("insurance_state", "insurance", "unselected");
             }
-            insHandled = true;
-            break;
+          } else {
+            railTraceOnce("insurance_state", "insurance", "already_selected");
           }
+          break;
         }
-        if (insHandled) break;
+      }
+
+      if (!insHandled) {
+        var insBlocks = curInsScope.querySelectorAll("div, section, fieldset");
+        for (var s = 0; s < insBlocks.length; s++) {
+          var blk = insBlocks[s];
+          if (!isVisible(blk)) continue;
+          var bTxt = (blk.innerText || blk.textContent || "").replace(/\s+/g, " ").trim();
+          if (!bTxt || bTxt.length > 260 || !/travel\s*insurance/i.test(bTxt)) continue;
+          if (/\bfare\b|\bpassenger\s*\(/i.test(bTxt)) continue;
+          var noOpts = blk.querySelectorAll('button, [role="button"], [role="radio"], label, input[type="radio"]');
+          for (var o = 0; o < noOpts.length; o++) {
+            var opt = noOpts[o];
+            if (isUserLockedNode(opt) || !isVisible(opt)) continue;
+            var oTxt = (opt.innerText || opt.textContent || opt.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (/^(no|no,\s*i\s*don'?t\s*want(\s*travel\s*insurance)?)$/.test(oTxt)) {
+              if (!isControlSelected(opt) && !opt.getAttribute("data-rail-ins-done")) {
+                opt.setAttribute("data-rail-ins-done", "true");
+                opt.click();
+                report.clickedActions.push("travel_insurance_no");
+                railTraceOnce("insurance_state", "insurance", "selected_no");
+              } else {
+                railTraceOnce("insurance_state", "insurance", "already_selected");
+              }
+              insHandled = true;
+              break;
+            }
+          }
+          if (insHandled) break;
+        }
       }
     }
 
@@ -3176,15 +3270,16 @@
     }
 
     var upgradeNode = preferenceControl(scope, selectors, "auto_upgrade_chk",
-      /^(?:CONSIDER FOR )?AUTO[\s_-]*UPGRAD(?:ATION|E)\.?$/);
-    if (upgradeNode && typeof config.autoUpgrade === "boolean") {
-      if (setCheckboxValue(upgradeNode, config.autoUpgrade)) {
+      /\b(?:CONSIDER\s+FOR\s+)?AUTO[\s_-]*UPGRAD(?:ATION|E)\b/);
+    var wantAutoUpgrade = config.autoUpgrade !== false;
+    if (upgradeNode) {
+      if (setCheckboxValue(upgradeNode, wantAutoUpgrade)) {
         report.filledFields.push("auto_upgrade_chk");
       }
     }
 
     var confirmNode = preferenceControl(scope, selectors, "confirm_berth_chk",
-      /^(?:BOOK ONLY IF CONFIRM(?:ED)? BERTHS ARE ALLOTTED|CONFIRMBERTHS|BOOKONLYIFCONFIRM)\.?$/);
+      /\b(?:BOOK\s+ONLY\s+IF\s+CONFIRM(?:ED)?\s+BERTHS\s+ARE\s+ALLOTTED|CONFIRMBERTHS|BOOKONLYIFCONFIRM)\b/);
     if (confirmNode && typeof config.bookOnlyConfirm === "boolean") {
       if (setCheckboxValue(confirmNode, config.bookOnlyConfirm)) {
         report.filledFields.push("confirm_berth_chk");
