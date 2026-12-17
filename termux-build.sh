@@ -9,7 +9,7 @@ if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ]; then
   fi
 fi
 
-REPO_URL="${REPO_URL:-https://github.com/jatintomar/TatkalAuto.git}"
+REPO_URL="${REPO_URL:-https://github.com/jatintomar/Rail.git}"
 OUTPUT_DIR="/sdcard/TatkalAuto"
 SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 KEYSTORE_DIR="$HOME/.tatkalauto-keystore"
