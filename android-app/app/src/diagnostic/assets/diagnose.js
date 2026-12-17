@@ -4,8 +4,16 @@
   const key = "__railDiagnosticsV1";
   if (!Array.isArray(window.__railExecution)) window.__railExecution = [];
   const classes = /^(?:SL|[123]A|3E|2S|CC|EC|EA)$/;
+  function currentRoute() {
+    return ["payment","review","passenger","train-list","train-search"]
+      .find(name => location.pathname.includes(name)) || "other";
+  }
   function control(node) {
-    const text = (node?.innerText || "").trim().toUpperCase();
+    const text = (node?.innerText || node?.getAttribute?.("aria-label") || "").trim().replace(/\s+/g," ").toUpperCase();
+    const seatLabel = text.match(/^(?:SECOND SITTING|SLEEPER|AC CHAIR CAR|AC FIRST CLASS|AC 2 TIER|AC 3 TIER|EXECUTIVE CLASS) \(([A-Z0-9]{2})\)$/);
+    if (seatLabel && classes.test(seatLabel[1])) return "class_" + seatLabel[1];
+    if (/^QUOTA\b/.test(text)) return "quota";
+    if (/^(NEW|ADD|EXISTING) PASSENGER$/.test(text)) return "passenger";
     if (classes.test(text)) return "class_" + text;
     if (/^(GET|CHECK|REFRESH) AVAILABILITY$/.test(text)) return "availability";
     if (/^(SEARCH TRAINS|SEARCH)$/.test(text)) return "search";
@@ -20,16 +28,65 @@
     return "other";
   }
   if (!window[key]) {
-    const state = window[key] = {events: [], details: []};
+    const state = window[key] = {events: [], details: [], taps: []};
     function record(event, detail) {
       if (state.events.length >= 32) return;
       state.events.push(event);
       state.details.push(detail);
     }
+    // Match a completed pointer gesture to the same control. No coordinates,
+    // form values, URLs, or DOM references go into the exported record.
+    let gesture = null;
+    function reset() { gesture = null; }
+    function targetOf(e) {
+      if (currentRoute() === "payment" ||
+          e.target?.closest?.('input,textarea,[contenteditable=true],[role=textbox],iframe')) return null;
+      return e.target?.closest?.('button,[role=button],[role=gridcell],[role=option],a') || e.target;
+    }
+    function down(e) {
+      reset();
+      if (!e.isTrusted || e.isPrimary === false || e.button > 0) return;
+      const node = targetOf(e);
+      if (node) gesture = {node, id:e.pointerId, start:Date.now(), route:currentRoute()};
+    }
+    function up(e) {
+      if (!e.isTrusted || !gesture || e.pointerId !== gesture.id ||
+          targetOf(e) !== gesture.node || Date.now()-gesture.start > 1200) return reset();
+      gesture.end = Date.now();
+    }
     function action(e) {
-      const target = e.target?.closest?.("button,[role=button],[role=gridcell],a") || e.target;
-      record((e.isTrusted ? "trusted" : "synthetic") + "_" + e.type,
-        e.type === "click" ? control(target) : "other");
+      if (currentRoute() === "payment") return reset();
+      if (e.type !== "click") {
+        if (!e.target?.closest?.('input,textarea,[contenteditable=true],[role=textbox]'))
+          record((e.isTrusted ? "trusted" : "synthetic") + "_" + e.type,"other");
+        return;
+      }
+      const node = targetOf(e);
+      if (!node) return reset();
+      const now = Date.now();
+      const route = currentRoute();
+      const matched = e.isTrusted && gesture && gesture.end && now-gesture.end <= 700 &&
+        gesture.node === node && gesture.route === route;
+      if (e.isTrusted) reset();
+      let name = control(node);
+      // A tap on a nested station label may target a span inside the card.
+      if (name === "other" && route === "train-search") {
+        let parent = node.parentElement;
+        for (let i=0; i<2 && parent; i++,parent=parent.parentElement) {
+          if ((parent.innerText || "").length > 80) break;
+          const kind = control(parent);
+          if (["from","to","date","quota"].includes(kind)) { name = kind; break; }
+        }
+      }
+      record(e.isTrusted ? "trusted_click" : "synthetic_click",name);
+      if (name === "other" || state.taps.length >= 48) return;
+      let source = matched ? "manual" : "unknown";
+      if (!e.isTrusted) {
+        // Only attribute a script click to our app when its frame is present.
+        const stack = String(new Error().stack || "");
+        source = /rail-autofill\.js:\d+:\d+/.test(stack) ? "automatic" : "script";
+      }
+      state.taps.push({at:now,route,control:name,source});
     }
     function error(e) {
       if (e.target?.localName && !e.message) {
@@ -63,7 +120,8 @@
         [reason,source,e.lineno || 0,e.colno || 0].join(":"));
     }
     const rejection = () => record("promise_error","unknown");
-    const listeners = [["click",action],["change",action],["input",action],
+    const listeners = [["pointerdown",down],["pointerup",up],["pointercancel",reset],
+      ["scroll",reset],["pagehide",reset],["click",action],["change",action],["input",action],
       ["error",error],["unhandledrejection",rejection]];
     listeners.forEach(([name,fn]) => window.addEventListener(name,fn,true));
     state.stop = () => {
@@ -72,9 +130,9 @@
       delete window[key];
     };
   }
-  const route = ["train-search","train-list","passenger","review","payment"]
-    .find(name => location.pathname.includes(name)) || "other";
+  const route = currentRoute();
   const report = {route, events: window[key].events.splice(0), fields: [], errors: []};
+  report.taps = window[key].taps.splice(0);
   report.execution = window.__railExecution.splice(0,96);
   report.details = window[key].details.splice(0);
   report.loadMs = Math.round(window.performance?.getEntriesByType?.("navigation")?.[0]?.loadEventEnd || 0);
@@ -84,6 +142,7 @@
   if (route === "payment") return report;
   const controls = document.querySelectorAll("button,[role=button],[role=option],a,[aria-selected],input[type=date],[role=grid]");
   const seen = new Set();
+  report.inventory = [];
   for (const node of Array.from(controls).slice(0,1000)) {
     const kind = node.getAttribute?.("role") === "grid" ? "calendar" :
       node.type === "date" ? "date" : control(node);
@@ -92,6 +151,13 @@
       node.disabled || node.getAttribute?.("aria-disabled") === "true" ? "disabled" :
       node.getAttribute?.("aria-selected") === "true" || node.getAttribute?.("aria-pressed") === "true" ? "selected" : "visible";
     const entry = kind + ":" + status;
+    const tag = ["button","a","input","span","div","td"].includes(node.localName) ? node.localName : "other";
+    const signature = entry + ":" + tag;
+    if (report.inventory.length < 80 || report.inventory.some(item=>item.key===signature)) {
+      const prior = report.inventory.find(item=>item.key===signature);
+      if (prior) prior.count++;
+      else report.inventory.push({key:signature,count:1});
+    }
     if (!seen.has(entry)) report.controls.push(entry);
     seen.add(entry);
   }
