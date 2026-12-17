@@ -50,7 +50,7 @@
     if (/^DATE\b/.test(text)) return "date";
     if (/^FROM\b/.test(text)) return "from";
     if (/^TO\b/.test(text)) return "to";
-    if (/^(?:NO,\s*I\s*DON'?T\s*WANT(?:\s*TRAVEL\s*INSURANCE)?|YES,\s*I\s*ACCEPT|TRAVEL\s*INSURANCE)/.test(text)) return "insurance";
+    if (/^(?:NO,\s*I\s*DON'?T\s*WANT(?:\s*TRAVEL\s*INSURANCE)?|YES,\s*I\s*ACCEPT|TRAVEL\s*INSURANCE)|^(?:I\s+OPT\s+FOR\s+)?TRAVEL\s*INSURANCE\b/.test(text)) return "insurance";
     if (/^(?:PAY\s+THROUGH\s+)?BHIM\s*\/?\s*UPI$|^UPI$/.test(text)) return "upi";
     if (/CAPTCHA/i.test(node?.id || node?.name || node?.getAttribute?.("placeholder") || "")) return "captcha";
     if (node?.getAttribute?.("role") === "gridcell" || (/^(?:[1-9]|[12][0-9]|3[01])$/.test(text) && node?.closest?.('[role=grid],[role=gridcell],table'))) return "calendar_cell";
@@ -282,16 +282,22 @@
             ...(Array.from(n.labels || []).map(l => l.textContent || ""))
           ];
           const lbl = n.closest?.("label");
-          if (lbl && lbl.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length === 1) {
+          if (lbl && (lbl.querySelectorAll?.('input[type="checkbox"]').length || 0) <= 1) {
             texts.push(lbl.innerText || lbl.textContent || "");
           }
-          for (let p = n.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
-            if (p.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
-            texts.push(p.innerText || p.textContent || "");
+          for (let p = n.parentElement, i = 0; p && i < 6; p = p.parentElement, i++) {
+            if ((p.querySelectorAll?.('input[type="checkbox"]').length || 0) > 1) break;
+            const pText = String(p.innerText || p.textContent || "").replace(/\s+/g, " ").trim();
+            if (!pText || pText.length > 260 || /auto[\s_-]*upgrad|confirm(?:ed)?\s*berths/i.test(pText)) break;
+            texts.push(pText);
+          }
+          const sib = n.nextElementSibling || n.parentElement?.nextElementSibling;
+          if (sib && !sib.querySelector?.('input[type="checkbox"],[role="checkbox"],[role="switch"]')) {
+            texts.push(sib.innerText || sib.textContent || "");
           }
           return texts.some(raw => {
             const clean = String(raw || "").replace(/\s+/g, " ").trim();
-            return clean.length < 260 && /travel\s*insurance/i.test(clean) && !/auto[\s_-]*upgrad/i.test(clean);
+            return clean.length < 260 && /travel\s*insurance/i.test(clean) && !/auto[\s_-]*upgrad|confirm(?:ed)?\s*berths/i.test(clean);
           });
         };
         const insBox = Array.from(document.querySelectorAll('input[type="checkbox"],[role="checkbox"],[role="switch"]')).find(n => {
@@ -300,8 +306,8 @@
           if (Array.from(n.labels || []).some(visible)) return true;
           const lbl = n.closest?.("label");
           if (lbl && visible(lbl)) return true;
-          for (let p = n.parentElement, i = 0; p && i < 4; p = p.parentElement, i++) {
-            if (p.querySelectorAll?.('input[type="checkbox"],[role="checkbox"],[role="switch"]').length !== 1) break;
+          for (let p = n.parentElement, i = 0; p && i < 6; p = p.parentElement, i++) {
+            if ((p.querySelectorAll?.('input[type="checkbox"]').length || 0) > 1) break;
             if (visible(p)) return true;
           }
           return false;
@@ -309,6 +315,47 @@
         if (insBox) {
           const isChecked = insBox.type === "checkbox" ? Boolean(insBox.checked) : insBox.getAttribute?.("aria-checked") === "true";
           insState = isChecked ? "yes" : "no";
+        } else {
+          const compactSquare = el => {
+            if (!el || !visible(el) || el.localName === "a") return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 10 && r.width <= 44 && r.height >= 10 && r.height <= 44 && Math.abs(r.width - r.height) <= 10);
+          };
+          const boxMarked = box => {
+            if (!box) return false;
+            if (box.getAttribute?.("aria-checked") === "true" || box.getAttribute?.("aria-pressed") === "true" || box.getAttribute?.("data-state") === "checked") return true;
+            const svgs = Array.from(box.querySelectorAll?.("svg") || []).filter(visible);
+            if (svgs.some(s => s.querySelector?.("path,polyline,polygon,line"))) return true;
+            if (typeof getComputedStyle === "function") {
+              try {
+                const bg = String(getComputedStyle(box)?.backgroundColor || "").toLowerCase();
+                const m = bg.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/);
+                if (m && (m[4] === undefined || Number(m[4]) >= 0.2) && !(Number(m[1]) >= 225 && Number(m[2]) >= 225 && Number(m[3]) >= 225)) return true;
+                const ok = bg.match(/^oklch\(\s*([0-9.%]+)\s+([0-9.]+)/);
+                if (ok && !(parseFloat(ok[1]) >= 0.88 && parseFloat(ok[2]) < 0.05)) return true;
+              } catch (_) {}
+            }
+            return /[✓✔☑]/.test(box.textContent || "");
+          };
+          let customRow = null;
+          let customArea = 999999999;
+          for (const el of Array.from(document.querySelectorAll("div,label,button,[role=button],li,section,p,span"))) {
+            if (!visible(el) || el.localName === "a" || el.closest?.("header,nav,[role=dialog],a")) continue;
+            const txt = String(el.innerText || el.textContent || "").replace(/\s+/g," ").trim();
+            if (!txt || txt.length > 260 || !/(?:opt\s+for\s+)?travel\s*insurance/i.test(txt)) continue;
+            if (/auto[\s_-]*upgrad|confirm(?:ed)?\s*berths|\bfare\b|\bpassenger\s*\(/i.test(txt)) continue;
+            const sq = Array.from(el.querySelectorAll?.("button,[role=checkbox],div,span,i,label") || []).find(c => !c.closest?.("a") && compactSquare(c));
+            if (!sq) continue;
+            const r = el.getBoundingClientRect?.();
+            const area = r ? r.width * r.height : 1;
+            if (area > 0 && area < customArea) {
+              customArea = area;
+              customRow = { el, sq };
+            }
+          }
+          if (customRow) {
+            insState = boxMarked(customRow.sq) || boxMarked(customRow.el) ? "yes" : "no";
+          }
         }
       }
     }

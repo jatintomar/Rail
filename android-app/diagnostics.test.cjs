@@ -148,6 +148,42 @@ assert.equal(run(),null);
     insBox.checked = true;
     assert.equal(extRun().pageState.insurance, "yes");
 
+    // Custom clickable row (no <input>) with 20x20 square + SVG/blue bg
+    let customChecked = false;
+    const svgCheck = { getClientRects: () => [1], querySelector: sel => sel.includes("path") ? {} : null };
+    const squareBox = {
+      localName: "div",
+      getClientRects: () => [1],
+      getBoundingClientRect: () => ({ width: 20, height: 20 }),
+      getAttribute: () => null,
+      querySelectorAll: sel => sel === "svg" && customChecked ? [svgCheck] : []
+    };
+    const customRow = {
+      localName: "div",
+      getClientRects: () => [1],
+      getBoundingClientRect: () => ({ width: 320, height: 48 }),
+      innerText: "I opt for Travel Insurance (₹0.45/person) and accept the Terms & Conditions.",
+      querySelectorAll: sel => sel.includes("button") ? [squareBox] : []
+    };
+    extDoc.querySelectorAll = sel => {
+      if (sel.includes('type="checkbox"') || sel.includes("type=checkbox")) return [];
+      if (sel.includes("div,label,button")) return [customRow];
+      if (sel.includes("button")) return [upiBtn, fareBtn];
+      return origQsa(sel);
+    };
+    const prevGCS = globalThis.getComputedStyle;
+    const customCtxRun = () => JSON.parse(JSON.stringify(vm.runInNewContext(source, {
+      window: extWindow,
+      document: extDoc,
+      location: extLocation,
+      URL,
+      getComputedStyle: () => ({ backgroundColor: customChecked ? "rgb(29, 78, 216)" : "rgb(255, 255, 255)" })
+    })));
+    assert.equal(customCtxRun().pageState.insurance, "no");
+    customChecked = true;
+    assert.equal(customCtxRun().pageState.insurance, "yes");
+    if (prevGCS) globalThis.getComputedStyle = prevGCS;
+
     extWindow.__railDiagnosticsV1.stop();
     assert.equal(extWindow.fetch, origFetch);
     console.log("Diagnostic checks passed");
