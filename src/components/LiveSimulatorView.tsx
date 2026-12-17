@@ -1,13 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Code2,
+  DownloadCloud,
   Eye,
   Play,
   Plus,
   RotateCcw,
   ScanSearch,
+  Search,
   Sparkles,
+  Train,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   BookingFormProfile,
@@ -18,11 +22,12 @@ import { LocaleBundle } from '../data/i18n';
 import {
   AutoFillReport,
   executeSimulatorAutoFill,
+  executeSimulatorCapture,
   executeSimulatorScan,
   ScanTraceItem,
 } from '../utils/scannerRuntime';
 
-type MockPageId = 'login' | 'journey' | 'passenger' | 'payment' | 'custom';
+type MockPageId = 'journey' | 'login' | 'passenger' | 'payment' | 'custom';
 
 interface MockPageMeta {
   id: MockPageId;
@@ -34,56 +39,121 @@ interface MockPageMeta {
 
 const MOCK_PAGES: MockPageMeta[] = [
   {
-    id: 'login',
+    id: 'journey',
     indexLabel: '01',
-    title: 'Login Portal',
-    url: 'https://www.irctc.co.in/nget/auth/login',
-    description: 'Tests [formcontrolname], security question, type=password, and auto-ID filtering (pr_id_*, mat-input-*).',
+    title: 'eTicket Search',
+    url: 'https://www.irctc.co.in/eticket/train-search',
+    description:
+      'Primary portal: tests <p-autocomplete>, <p-calendar>, Boarding Stn, Quota (TQ/PT/GN), Class, and Save from Website.',
   },
   {
-    id: 'journey',
+    id: 'login',
     indexLabel: '02',
-    title: 'Journey Search',
-    url: 'https://www.irctc.co.in/nget/train-search',
-    description: 'Tests PrimeNG <p-autocomplete>, Train No, Quota (TQ/PT), Class (3A/SL), and Date detection.',
+    title: 'Login Portal',
+    url: 'https://www.irctc.co.in/eticket/auth/login',
+    description:
+      'Tests [formcontrolname], security answer, loginManually guard, and auto-ID filtering (pr_id_*, mat-input-*).',
   },
   {
     id: 'passenger',
     indexLabel: '03',
-    title: 'Passenger Details',
-    url: 'https://www.irctc.co.in/nget/booking/psgninput',
-    description: 'Tests multi-passenger row expansion, <select>, <p-dropdown> berth, meal choice, and GSTIN.',
+    title: 'Passenger + Child',
+    url: 'https://www.irctc.co.in/eticket/booking/psgninput',
+    description:
+      'Tests adult + child row expansion, <p-dropdown> berth, meal, nationality, and GSTIN.',
   },
   {
     id: 'payment',
     indexLabel: '04',
     title: 'UPI & App Payment',
-    url: 'https://www.irctc.co.in/nget/payment/upi',
-    description: 'Tests Payment App mode (GPay/PhonePe/Paytm/BHIM), UPI VPA [name]/#id tiers, and Pay button.',
+    url: 'https://www.irctc.co.in/eticket/payment/upi',
+    description:
+      'Tests Payment App mode (GPay/PhonePe/Paytm/BHIM), UPI VPA [name]/#id tiers, and Pay button.',
   },
   {
     id: 'custom',
     indexLabel: '05',
     title: 'Custom Angular HTML',
     url: 'about:custom-dom-sandbox',
-    description: 'Paste any real Angular form snippet to verify scanner.js selector extraction.',
+    description: 'Paste any real Angular form snippet to verify scanner.js and capture.js extraction.',
+  },
+];
+
+const SAMPLE_TRAIN_RESULTS = [
+  {
+    number: '12155',
+    name: 'SHAN-E-BHOPAL EXP',
+    dep: '02:35',
+    duration: '0h 27m',
+    arr: '03:02',
+    classes: [
+      { code: '3A', status: 'AVL 42', fare: '₹505', isAvl: true },
+      { code: '2A', status: 'AVL 16', fare: '₹710', isAvl: true },
+      { code: 'SL', status: 'WL 8', fare: '₹175', isAvl: false },
+    ],
+  },
+  {
+    number: '12001',
+    name: 'NDLS SHATABDI',
+    dep: '19:15',
+    duration: '0h 25m',
+    arr: '19:40',
+    classes: [
+      { code: 'CC', status: 'AVL 68', fare: '₹490', isAvl: true },
+      { code: 'EC', status: 'AVL 11', fare: '₹945', isAvl: true },
+    ],
+  },
+  {
+    number: '11057',
+    name: 'CSMT ASR EXP',
+    dep: '16:12',
+    duration: '0h 31m',
+    arr: '16:43',
+    classes: [
+      { code: '3E', status: 'AVL 19', fare: '₹475', isAvl: true },
+      { code: '3A', status: 'WL 4', fare: '₹505', isAvl: false },
+      { code: 'SL', status: 'AVL 53', fare: '₹175', isAvl: true },
+    ],
   },
 ];
 
 const DEFAULT_CUSTOM_HTML = `<form class="space-y-4">
   <div>
     <label for="ng-99">User ID</label>
-    <input id="ng-99" formcontrolname="userLoginId" placeholder="Enter User Name" type="text" class="w-full rounded border px-3 py-2" />
+    <input id="ng-99" formcontrolname="userLoginId" placeholder="Enter User Name" type="text" class="w-full rounded border border-violet-800 bg-[#1E1E2E] px-3 py-2 text-white" />
   </div>
   <div>
     <label for="mat-input-7">Password</label>
-    <input id="mat-input-7" placeholder="Password" type="password" class="w-full rounded border px-3 py-2" />
+    <input id="mat-input-7" placeholder="Password" type="password" class="w-full rounded border border-violet-800 bg-[#1E1E2E] px-3 py-2 text-white" />
   </div>
   <div>
-    <input id="pr_id_44_input" name="captchaAnswer" placeholder="Enter Captcha" type="text" class="w-full rounded border px-3 py-2" />
+    <input id="pr_id_44_input" name="captchaAnswer" placeholder="Enter Captcha" type="text" class="w-full rounded border border-violet-800 bg-[#1E1E2E] px-3 py-2 text-white" />
   </div>
-  <button id="loginSubmitBtn" type="submit" class="rounded bg-slate-900 px-4 py-2 text-white">SIGN IN</button>
+  <button id="loginSubmitBtn" type="submit" class="rounded bg-violet-600 px-4 py-2 text-white">SIGN IN</button>
 </form>`;
+
+function extractStationCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'SRC';
+  if (trimmed.includes(' - ')) {
+    const parts = trimmed.split(' - ');
+    return parts[parts.length - 1].trim().toUpperCase();
+  }
+  return trimmed.slice(0, 4).toUpperCase();
+}
+
+function getLiveIstClockText(): string {
+  const now = new Date();
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  const ist = new Date(utcMs + 5.5 * 3600 * 1000);
+  const hh = ist.getHours();
+  const mm = String(ist.getMinutes()).padStart(2, '0');
+  const ss = String(ist.getSeconds()).padStart(2, '0');
+  const ampm = hh >= 12 ? 'PM' : 'AM';
+  const h12 = String(hh % 12 || 12).padStart(2, '0');
+  const suffix = hh >= 10 && hh <= 11 ? ' (Tatkal)' : hh === 8 ? ' (General)' : '';
+  return `${h12}:${mm}:${ss} ${ampm}${suffix}`;
+}
 
 interface LiveSimulatorViewProps {
   selectors: Record<string, string>;
@@ -93,8 +163,10 @@ interface LiveSimulatorViewProps {
   locale: LocaleBundle;
   autoFillOnLoad: boolean;
   onSelectProfile: (id: string) => void;
+  onUpdateActiveProfile: (patch: Partial<BookingFormProfile>) => void;
   onToggleAutoFillOnLoad: (enabled: boolean) => void;
   onSelectorsMerged: (detectedMap: Record<string, string>) => number;
+  onFormCaptured: (captured: Partial<BookingFormProfile>) => number;
   onOpenViewSelectors: () => void;
   onToast: (message: string) => void;
 }
@@ -107,16 +179,21 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   locale,
   autoFillOnLoad,
   onSelectProfile,
+  onUpdateActiveProfile,
   onToggleAutoFillOnLoad,
   onSelectorsMerged,
+  onFormCaptured,
   onOpenViewSelectors,
   onToast,
 }) => {
-  const [activePage, setActivePage] = useState<MockPageId>('login');
-  const [androidTab, setAndroidTab] = useState<'webview' | 'config'>('webview');
+  const [activePage, setActivePage] = useState<MockPageId>('journey');
+  const [androidTab, setAndroidTab] = useState<'website' | 'railconnect' | 'betaweb'>('website');
   const [mutatedDom, setMutatedDom] = useState(false);
   const [passengerRowCount, setPassengerRowCount] = useState(1);
+  const [childRowCount, setChildRowCount] = useState(0);
   const [formKey, setFormKey] = useState(0);
+  const [showTrainPicker, setShowTrainPicker] = useState(false);
+  const [istClock, setIstClock] = useState(getLiveIstClockText);
 
   const [customHtmlInput, setCustomHtmlInput] = useState(DEFAULT_CUSTOM_HTML);
   const [renderedCustomHtml, setRenderedCustomHtml] = useState(DEFAULT_CUSTOM_HTML);
@@ -125,8 +202,12 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   const [lastAutoFillReport, setLastAutoFillReport] = useState<AutoFillReport | null>(null);
 
   const domContainerRef = useRef<HTMLDivElement | null>(null);
-
   const currentPageMeta = MOCK_PAGES.find((p) => p.id === activePage) || MOCK_PAGES[0];
+
+  useEffect(() => {
+    const timer = setInterval(() => setIstClock(getLiveIstClockText()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const highlightElements = useCallback((selectorsList: string[], className: string) => {
     const root = domContainerRef.current;
@@ -149,9 +230,8 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   const handleAutoScan = useCallback(() => {
     const root = domContainerRef.current;
     if (!root) return;
-
-    if (androidTab !== 'webview') {
-      setAndroidTab('webview');
+    if (androidTab === 'railconnect') {
+      setAndroidTab('website');
     }
 
     const result = executeSimulatorScan(root);
@@ -166,6 +246,24 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
       onToast('No matching selectors detected on this page.');
     }
   }, [androidTab, highlightElements, onSelectorsMerged, onToast]);
+
+  const handleSaveFromWebsite = useCallback(() => {
+    const root = domContainerRef.current;
+    if (!root) return;
+    const capture = executeSimulatorCapture(root, selectors);
+    if (capture.capturedCount === 0) {
+      onToast('Fill in some fields on the webpage first before saving.');
+      return;
+    }
+    const mergedCount = onFormCaptured(capture.capturedData);
+    highlightElements(
+      capture.capturedKeys
+        .map((k) => selectors[k])
+        .filter((s): s is string => Boolean(s)),
+      'dom-scan-highlight'
+    );
+    onToast(`Saved ${mergedCount || capture.capturedCount} field(s) from Website into "${activeProfile.formName}".`);
+  }, [activeProfile.formName, highlightElements, onFormCaptured, onToast, selectors]);
 
   const handleRunAutoFill = useCallback(() => {
     const root = domContainerRef.current;
@@ -208,9 +306,8 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
     }
   }, [activeProfile, highlightElements, selectors]);
 
-  // Simulate onPageFinished auto-fill when page or profile changes
   useEffect(() => {
-    if (androidTab !== 'webview' || !autoFillOnLoad || activePage === 'custom') {
+    if (androidTab === 'railconnect' || !autoFillOnLoad || activePage === 'custom') {
       return;
     }
     const timer = setTimeout(() => {
@@ -221,8 +318,9 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
 
   const handleSwitchPage = (pageId: MockPageId) => {
     setActivePage(pageId);
-    setAndroidTab('webview');
+    if (androidTab === 'railconnect') setAndroidTab('website');
     setPassengerRowCount(1);
+    setChildRowCount(activeProfile.children?.length ? 1 : 0);
     setLastTrace([]);
     setLastAutoFillReport(null);
     setFormKey((k) => k + 1);
@@ -230,16 +328,23 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
 
   const handleResetPageInputs = () => {
     setPassengerRowCount(1);
+    setChildRowCount(0);
     setLastAutoFillReport(null);
     setFormKey((k) => k + 1);
   };
+
+  const srcCode = extractStationCode(activeProfile.srcStation);
+  const dstCode = extractStationCode(activeProfile.dstStation);
+
+  const darkInputClass =
+    'mt-1.5 w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none';
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
       {/* Left Workspace Sidebar */}
       <aside className="space-y-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <label className="block text-xs font-semibold text-slate-900">
+        <div className="rounded-xl border border-violet-900/50 bg-[#141422] p-4">
+          <label className="block text-xs font-semibold text-white">
             Active Booking Profile
           </label>
           <select
@@ -249,7 +354,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               setPassengerRowCount(1);
               setFormKey((k) => k + 1);
             }}
-            className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-900 focus:border-blue-600 focus:outline-none"
+            className="mt-2 w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-2 text-xs font-medium text-white focus:border-violet-500 focus:outline-none"
           >
             {profiles.map((p) => (
               <option key={p.id} value={p.id}>
@@ -258,8 +363,8 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             ))}
           </select>
 
-          <h2 className="mt-5 font-display text-sm font-semibold text-slate-900">
-            Simulated Angular Pages
+          <h2 className="mt-5 font-display text-sm font-semibold text-white">
+            IRCTC eTicket Pages
           </h2>
 
           <div className="mt-2.5 space-y-1">
@@ -270,16 +375,16 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                   key={page.id}
                   type="button"
                   onClick={() => handleSwitchPage(page.id)}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                  className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${
                     isActive
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'border-violet-600/60 bg-violet-950/60 text-violet-200'
+                      : 'border-transparent text-slate-300 hover:bg-[#1E1E2E] hover:text-white'
                   }`}
                 >
                   <span className="truncate">
                     {page.indexLabel}. {page.title}
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                  <span className="font-mono text-[11px] tabular-nums text-violet-400">
                     {isActive ? 'Active' : ''}
                   </span>
                 </button>
@@ -287,8 +392,8 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             })}
           </div>
 
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-700">
+          <div className="mt-4 border-t border-violet-950/80 pt-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-xs text-slate-300">
               <input
                 type="checkbox"
                 checked={mutatedDom}
@@ -298,11 +403,11 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                   setLastTrace([]);
                   setLastAutoFillReport(null);
                 }}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                className="mt-0.5 h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
               />
               <span>
-                <span className="font-medium text-slate-900">Simulate Website Update</span>
-                <span className="block text-[11px] text-slate-500">
+                <span className="font-medium text-white">Simulate Website Update</span>
+                <span className="block text-[11px] text-slate-400">
                   Changes Angular attributes &amp; injects pr_id_* / mat-input-* IDs until Auto-Scan runs.
                 </span>
               </span>
@@ -311,17 +416,17 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
         </div>
 
         {/* Selector Coverage Table */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-violet-900/50 bg-[#141422] p-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-slate-900">
+            <h2 className="font-display text-sm font-semibold text-white">
               Selector Store Status
             </h2>
-            <span className="font-mono text-xs tabular-nums text-slate-500">
+            <span className="font-mono text-xs tabular-nums text-violet-300">
               {scannedKeys.size}/{Object.keys(DEFAULT_SELECTORS).length} scanned
             </span>
           </div>
 
-          <div className="mt-3 divide-y divide-slate-100">
+          <div className="mt-3 max-h-[380px] divide-y divide-violet-950/70 overflow-y-auto pr-1">
             {Object.keys(LOGICAL_KEY_LABELS).map((key) => {
               const meta = LOGICAL_KEY_LABELS[key];
               const isScanned = scannedKeys.has(key);
@@ -329,10 +434,10 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               return (
                 <div key={key} className="py-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-medium text-slate-800 truncate">{key}</span>
+                    <span className="font-mono font-medium text-slate-200 truncate">{key}</span>
                     <span
                       className={`text-[11px] font-medium shrink-0 ${
-                        isScanned ? 'text-emerald-700' : 'text-slate-400'
+                        isScanned ? 'text-emerald-400' : 'text-slate-500'
                       }`}
                     >
                       {isScanned ? 'Scanned' : `Default · ${meta.page}`}
@@ -350,23 +455,39 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
 
       {/* Main Android Device Preview & Telemetry */}
       <div className="space-y-6">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          {/* Simulated MaterialToolbar (activity_main.xml) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 px-5 py-3 text-white">
+        <section className="overflow-hidden rounded-xl border border-violet-900/60 bg-[#141422]">
+          {/* Simulated Dark Obsidian Toolbar + Live IST Clock */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-950/80 bg-[#0B0B14] px-5 py-3 text-white">
             <div className="flex items-center gap-3 min-w-0">
-              <span className="font-display text-base font-semibold tracking-tight whitespace-nowrap shrink-0">
+              <span className="font-display text-base font-bold tracking-tight whitespace-nowrap shrink-0">
                 {locale.appTitle}
               </span>
-              <span className="hidden sm:inline text-xs text-slate-400 truncate font-mono">
-                com.tatkal.auto · {currentPageMeta.url}
+              <span className="font-mono text-xs tabular-nums text-violet-300">
+                {istClock} · {srcCode} → {dstCode}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowTrainPicker(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-800/60 bg-[#1E1E2E] px-3 py-1.5 text-xs font-medium text-violet-200 transition-colors hover:border-violet-500 hover:text-white whitespace-nowrap shrink-0"
+              >
+                <Search className="h-3.5 w-3.5" />
+                Train Picker
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveFromWebsite}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/60 bg-emerald-950/50 px-3 py-1.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-900/60 whitespace-nowrap shrink-0"
+              >
+                <DownloadCloud className="h-3.5 w-3.5" />
+                {locale.saveFromWeb}
+              </button>
               <button
                 type="button"
                 onClick={onOpenViewSelectors}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 hover:text-white whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-[#1E1E2E] hover:text-white whitespace-nowrap shrink-0"
               >
                 <Eye className="h-3.5 w-3.5" />
                 {locale.viewSelectors}
@@ -374,7 +495,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               <button
                 type="button"
                 onClick={handleAutoScan}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-violet-500 whitespace-nowrap shrink-0"
               >
                 <ScanSearch className="h-3.5 w-3.5" />
                 {locale.autoScan}
@@ -382,40 +503,51 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             </div>
           </div>
 
-          {/* Simulated TabLayout + Simulator Execution Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5">
+          {/* Simulated 3-Tab Layout: WEBSITE | RAILCONNECT | BETA WEB */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-950/80 bg-[#141422] px-5">
             <div className="flex items-center gap-6">
               <button
                 type="button"
-                onClick={() => setAndroidTab('webview')}
+                onClick={() => setAndroidTab('website')}
                 className={`border-b-2 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  androidTab === 'webview'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                  androidTab === 'website'
+                    ? 'border-violet-500 text-violet-300'
+                    : 'border-transparent text-slate-400 hover:text-white'
                 }`}
               >
-                {locale.tabWebView}
+                {locale.tabWebsite}
               </button>
               <button
                 type="button"
-                onClick={() => setAndroidTab('config')}
+                onClick={() => setAndroidTab('railconnect')}
                 className={`border-b-2 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  androidTab === 'config'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                  androidTab === 'railconnect'
+                    ? 'border-violet-500 text-violet-300'
+                    : 'border-transparent text-slate-400 hover:text-white'
                 }`}
               >
-                {locale.tabForms}
+                {locale.tabRailConnect}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAndroidTab('betaweb')}
+                className={`border-b-2 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  androidTab === 'betaweb'
+                    ? 'border-violet-500 text-violet-300'
+                    : 'border-transparent text-slate-400 hover:text-white'
+                }`}
+              >
+                {locale.tabBetaWeb}
               </button>
             </div>
 
-            <div className="flex items-center gap-4 py-2">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600 whitespace-nowrap shrink-0">
+            <div className="flex items-center gap-3 py-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300 whitespace-nowrap shrink-0">
                 <input
                   type="checkbox"
                   checked={autoFillOnLoad}
                   onChange={(e) => onToggleAutoFillOnLoad(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                  className="h-3.5 w-3.5 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
                 />
                 Auto-fill on page load
               </label>
@@ -423,41 +555,42 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               <button
                 type="button"
                 onClick={handleResetPageInputs}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-violet-500 hover:text-white whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3 w-3" />
-                Clear Form
+                Clear
               </button>
 
               <button
                 type="button"
                 onClick={handleRunAutoFill}
-                className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-md bg-violet-600 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-violet-500 whitespace-nowrap shrink-0"
               >
                 <Play className="h-3 w-3" />
-                Run Auto-Fill
+                {locale.bookNow} / Auto-Fill
               </button>
             </div>
           </div>
 
-          {androidTab === 'webview' ? (
-            <div className="bg-slate-50 p-6">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          {androidTab !== 'railconnect' ? (
+            <div className="bg-[#0E0E1A] p-6">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                 <span>
-                  {currentPageMeta.title} · {currentPageMeta.description}
+                  <span className="font-mono text-violet-300">{currentPageMeta.url}</span> ·{' '}
+                  {currentPageMeta.description}
                 </span>
                 {mutatedDom && activePage !== 'custom' && (
-                  <span className="font-medium text-amber-700">
+                  <span className="font-medium text-amber-400">
                     Mutated Angular DOM Active (default selectors outdated)
                   </span>
                 )}
               </div>
 
               {activePage === 'custom' && (
-                <div className="mb-5 rounded-lg border border-slate-200 bg-white p-4">
+                <div className="mb-5 rounded-lg border border-violet-900/60 bg-[#141422] p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                      <Code2 className="h-3.5 w-3.5 text-blue-600" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <Code2 className="h-3.5 w-3.5 text-violet-400" />
                       Custom Angular HTML Snippet
                     </span>
                     <button
@@ -466,7 +599,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                         setRenderedCustomHtml(customHtmlInput);
                         setLastTrace([]);
                       }}
-                      className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                      className="rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500 whitespace-nowrap shrink-0"
                     >
                       Render HTML
                     </button>
@@ -476,7 +609,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                     onChange={(e) => setCustomHtmlInput(e.target.value)}
                     rows={6}
                     spellCheck={false}
-                    className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-xs text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                    className="mt-3 w-full rounded-lg border border-violet-900/60 bg-[#0B0B14] p-3 font-mono text-xs text-slate-200 focus:border-violet-500 focus:outline-none"
                   />
                 </div>
               )}
@@ -485,112 +618,30 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               <div
                 key={`${activePage}-${mutatedDom}-${formKey}`}
                 ref={domContainerRef}
-                className="rounded-xl border border-slate-200 bg-white p-6"
+                className="rounded-xl border border-violet-900/60 bg-[#141422] p-6"
               >
-                {activePage === 'login' && (
+                {activePage === 'journey' && (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      onToast('Login form submitted in simulator.');
+                      onToast('Search Trains availability triggered in simulator.');
                     }}
-                    className="mx-auto max-w-md space-y-4"
+                    className="mx-auto max-w-2xl space-y-4"
                   >
-                    <div>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
-                        Portal Sign In
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Angular Reactive Form with Security Question &amp; auto-generated IDs
-                      </p>
-                    </div>
-
-                    <div className="p-field">
-                      <label htmlFor={mutatedDom ? 'pr_id_14' : 'ng-user-1'} className="block text-xs font-medium text-slate-700">
-                        User Name
-                      </label>
-                      <input
-                        id={mutatedDom ? 'pr_id_14' : 'ng-user-1'}
-                        type="text"
-                        {...(mutatedDom
-                          ? { formcontrolname: 'irctcUserId' }
-                          : { formcontrolname: 'userid' })}
-                        placeholder="User Name"
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="mat-form-field">
-                      <label htmlFor={mutatedDom ? 'mat-input-2' : 'ng-pass-1'} className="block text-xs font-medium text-slate-700">
-                        Password
-                      </label>
-                      <input
-                        id={mutatedDom ? 'mat-input-2' : 'ng-pass-1'}
-                        type="password"
-                        {...(mutatedDom
-                          ? { placeholder: 'Enter Account Password' }
-                          : { formcontrolname: 'password', placeholder: 'Password' })}
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="p-field">
-                      <label htmlFor="pr_id_sec_ans" className="block text-xs font-medium text-slate-700">
-                        Security Question (What is your birthplace?)
-                      </label>
-                      <input
-                        id="pr_id_sec_ans"
-                        type="text"
-                        {...(mutatedDom
-                          ? { placeholder: 'Security Answer' }
-                          : { formcontrolname: 'securityAnswer', placeholder: 'Enter Security Answer' })}
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="p-field">
-                      <label htmlFor="pr_id_88_captcha" className="block text-xs font-medium text-slate-700">
-                        Captcha Verification
-                      </label>
-                      <div className="mt-1.5 flex items-center gap-3">
-                        <div className="rounded-lg border border-slate-200 bg-slate-100 px-4 py-2 font-mono text-sm font-semibold tracking-widest text-slate-800 select-none">
-                          7K9M2
-                        </div>
-                        <input
-                          id="pr_id_88_captcha"
-                          type="text"
-                          {...(mutatedDom
-                            ? { 'aria-label': 'Enter Captcha Code', name: 'nlpCaptchaInput' }
-                            : { formcontrolname: 'captcha', placeholder: 'Enter Captcha' })}
-                          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display text-base font-semibold text-white">
+                          IRCTC eTicket — Train Search ({androidTab === 'betaweb' ? 'Beta Web Mode' : 'Website Mode'})
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Type into any box and click <strong className="text-emerald-300">Save from Website</strong> to capture directly into your form.
+                        </p>
                       </div>
-                    </div>
-
-                    <button
-                      id={mutatedDom ? 'ng-btn-login' : 'loginSignInBtn'}
-                      type="submit"
-                      {...(mutatedDom ? { 'aria-label': 'Authenticate Sign In' } : {})}
-                      className="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
-                    >
-                      SIGN IN
-                    </button>
-                  </form>
-                )}
-
-                {activePage === 'journey' && (
-                  <div className="mx-auto max-w-2xl space-y-4">
-                    <div>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
-                        Book Ticket — Journey Search (Tatkal / Quota / Class)
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Uses PrimeNG &lt;p-autocomplete&gt;, Train Number, Quota, and Travel Class selectors
-                      </p>
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">From Station</label>
+                        <label className="block text-xs font-medium text-slate-300">From Station</label>
                         {React.createElement(
                           'p-autocomplete',
                           {
@@ -603,13 +654,13 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                           <input
                             type="text"
                             placeholder="From Station"
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none"
                           />
                         )}
                       </div>
 
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">To Station</label>
+                        <label className="block text-xs font-medium text-slate-300">To Station</label>
                         {React.createElement(
                           'p-autocomplete',
                           {
@@ -622,114 +673,251 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                           <input
                             type="text"
                             placeholder="To Station"
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                            className="w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none"
                           />
                         )}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
                       <div className="p-field">
-                        <label htmlFor="mat-input-date-9" className="block text-xs font-medium text-slate-700">
+                        <label htmlFor="mat-input-date-9" className="block text-xs font-medium text-slate-300">
                           Journey Date
                         </label>
-                        <input
-                          id="mat-input-date-9"
-                          type="date"
-                          {...(mutatedDom
-                            ? { name: 'journeyDateInput', placeholder: 'DD/MM/YYYY' }
-                            : { formcontrolname: 'jDate' })}
-                          className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                        />
+                        {React.createElement(
+                          'p-calendar',
+                          {
+                            id: 'pr_id_cal_9',
+                            className: 'mt-1.5 block',
+                            ...(mutatedDom
+                              ? { name: 'journeyDateInput' }
+                              : { formcontrolname: 'jDate' }),
+                          },
+                          <input
+                            id="mat-input-date-9"
+                            type="text"
+                            placeholder="DD/MM/YYYY"
+                            className="w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
+                          />
+                        )}
                       </div>
 
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">Train No.</label>
+                        <label className="block text-xs font-medium text-slate-300">Train No.</label>
                         <input
                           id="pr_id_train_1"
                           type="text"
                           {...(mutatedDom
                             ? { placeholder: 'Train Number' }
                             : { formcontrolname: 'trainNumber' })}
-                          className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                          className={`${darkInputClass} font-mono`}
                         />
                       </div>
 
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">Quota</label>
+                        <label className="block text-xs font-medium text-slate-300">Boarding Stn</label>
+                        <input
+                          id="pr_id_board_1"
+                          type="text"
+                          placeholder="Boarding Station"
+                          {...(mutatedDom
+                            ? { name: 'boardingStationCode' }
+                            : { formcontrolname: 'boardingStation' })}
+                          className={darkInputClass}
+                        />
+                      </div>
+
+                      <div className="p-field">
+                        <label className="block text-xs font-medium text-slate-300">Quota</label>
                         <select
                           id="pr_id_quota_1"
                           defaultValue=""
                           {...(mutatedDom
                             ? { 'aria-label': 'Select Quota' }
                             : { formcontrolname: 'journeyQuota' })}
-                          className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                          className={darkInputClass}
                         >
-                          <option value="">Select Quota</option>
+                          <option value="">Select</option>
                           <option value="GN">General (GN)</option>
                           <option value="TQ">Tatkal (TQ)</option>
                           <option value="PT">Premium Tatkal (PT)</option>
+                          <option value="HP">Divyangjan (HP)</option>
+                          <option value="DP">Duty Pass (DP)</option>
                           <option value="LD">Ladies (LD)</option>
-                          <option value="SS">Lower Berth (SS)</option>
+                          <option value="SS">Senior Citizen (SS)</option>
                         </select>
                       </div>
 
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">Travel Class</label>
+                        <label className="block text-xs font-medium text-slate-300">Class</label>
                         <select
                           id="pr_id_class_1"
                           defaultValue=""
                           {...(mutatedDom
                             ? { 'aria-label': 'Travel Class' }
                             : { formcontrolname: 'journeyClass' })}
-                          className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                          className={darkInputClass}
                         >
                           <option value="">All Classes</option>
-                          <option value="3A">AC 3 Tier (3A)</option>
-                          <option value="2A">AC 2 Tier (2A)</option>
-                          <option value="1A">First AC (1A)</option>
-                          <option value="3E">AC 3 Economy (3E)</option>
-                          <option value="SL">Sleeper (SL)</option>
-                          <option value="CC">Chair Car (CC)</option>
-                          <option value="2S">Second Sitting (2S)</option>
+                          <option value="2S">2S</option>
+                          <option value="SL">SL</option>
+                          <option value="3E">3E</option>
+                          <option value="3A">3A</option>
+                          <option value="2A">2A</option>
+                          <option value="1A">1A</option>
+                          <option value="CC">CC</option>
+                          <option value="EC">EC</option>
+                          <option value="EA">EA</option>
                         </select>
                       </div>
                     </div>
-                  </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        className="w-full rounded-lg bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-500"
+                      >
+                        Search Trains
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {activePage === 'login' && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      onToast('Login form submitted in simulator.');
+                    }}
+                    className="mx-auto max-w-md space-y-4"
+                  >
+                    <div>
+                      <h3 className="font-display text-base font-semibold text-white">
+                        IRCTC eTicket Sign In
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        {activeProfile.loginManually
+                          ? 'Login Manually is enabled — auto-fill skips credentials.'
+                          : 'Angular Reactive Form with Security Question & auto-generated IDs.'}
+                      </p>
+                    </div>
+
+                    <div className="p-field">
+                      <label htmlFor={mutatedDom ? 'pr_id_14' : 'ng-user-1'} className="block text-xs font-medium text-slate-300">
+                        User Name
+                      </label>
+                      <input
+                        id={mutatedDom ? 'pr_id_14' : 'ng-user-1'}
+                        type="text"
+                        {...(mutatedDom
+                          ? { formcontrolname: 'irctcUserId' }
+                          : { formcontrolname: 'userid' })}
+                        placeholder="User Name"
+                        className={darkInputClass}
+                      />
+                    </div>
+
+                    <div className="mat-form-field">
+                      <label htmlFor={mutatedDom ? 'mat-input-2' : 'ng-pass-1'} className="block text-xs font-medium text-slate-300">
+                        Password
+                      </label>
+                      <input
+                        id={mutatedDom ? 'mat-input-2' : 'ng-pass-1'}
+                        type="password"
+                        {...(mutatedDom
+                          ? { placeholder: 'Enter Account Password' }
+                          : { formcontrolname: 'password', placeholder: 'Password' })}
+                        className={darkInputClass}
+                      />
+                    </div>
+
+                    <div className="p-field">
+                      <label htmlFor="pr_id_sec_ans" className="block text-xs font-medium text-slate-300">
+                        Security Question (Birthplace / Pet)
+                      </label>
+                      <input
+                        id="pr_id_sec_ans"
+                        type="text"
+                        {...(mutatedDom
+                          ? { placeholder: 'Security Answer' }
+                          : { formcontrolname: 'securityAnswer', placeholder: 'Enter Security Answer' })}
+                        className={darkInputClass}
+                      />
+                    </div>
+
+                    <div className="p-field">
+                      <label htmlFor="pr_id_88_captcha" className="block text-xs font-medium text-slate-300">
+                        Captcha Verification
+                      </label>
+                      <div className="mt-1.5 flex items-center gap-3">
+                        <div className="rounded-lg border border-violet-800 bg-[#0B0B14] px-4 py-2 font-mono text-sm font-semibold tracking-widest text-violet-300 select-none">
+                          7K9M2
+                        </div>
+                        <input
+                          id="pr_id_88_captcha"
+                          type="text"
+                          {...(mutatedDom
+                            ? { 'aria-label': 'Enter Captcha Code', name: 'nlpCaptchaInput' }
+                            : { formcontrolname: 'captcha', placeholder: 'Enter Captcha' })}
+                          className="flex-1 rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <button
+                      id={mutatedDom ? 'ng-btn-login' : 'loginSignInBtn'}
+                      type="submit"
+                      {...(mutatedDom ? { 'aria-label': 'Authenticate Sign In' } : {})}
+                      className="w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-violet-500"
+                    >
+                      SIGN IN
+                    </button>
+                  </form>
                 )}
 
                 {activePage === 'passenger' && (
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="font-display text-base font-semibold text-slate-900">
-                          Passenger Details ({passengerRowCount} {passengerRowCount === 1 ? 'row' : 'rows'} rendered)
+                        <h3 className="font-display text-base font-semibold text-white">
+                          Passenger &amp; Child Details ({passengerRowCount} adult, {childRowCount} child)
                         </h3>
-                        <p className="text-xs text-slate-500">
-                          If active form has {activeProfile.passengers.length} passengers, autofill.js clicks Add Passenger automatically.
+                        <p className="text-xs text-slate-400">
+                          autofill.js clicks Add Passenger / Add Infant automatically and fills Nationality, Berth, and Meal.
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setPassengerRowCount((c) => c + 1)}
-                        {...(mutatedDom
-                          ? { id: 'addTravelerBtn', 'aria-label': 'Add Passenger Row' }
-                          : { 'aria-label': 'Add Passenger' })}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100 whitespace-nowrap shrink-0"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        + Add Passenger
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPassengerRowCount((c) => c + 1)}
+                          {...(mutatedDom
+                            ? { id: 'addTravelerBtn', 'aria-label': 'Add Passenger Row' }
+                            : { 'aria-label': 'Add Passenger' })}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-violet-700/60 bg-violet-950/60 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-900/60 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          + Add Passenger
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setChildRowCount((c) => Math.min(2, c + 1))}
+                          aria-label="Add Infant"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-violet-800/60 bg-[#1E1E2E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-violet-500 whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          + Add Infant
+                        </button>
+                      </div>
                     </div>
 
                     <div className="space-y-3">
                       {Array.from({ length: passengerRowCount }).map((_, idx) => (
                         <div
                           key={idx}
-                          className="passenger-row grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-12"
+                          className="passenger-row grid grid-cols-1 gap-3 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4 sm:grid-cols-12"
                         >
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-600">
+                            <label className="block text-[11px] font-medium text-slate-400">
                               Passenger {idx + 1} Name
                             </label>
                             <input
@@ -738,47 +926,41 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                               {...(mutatedDom
                                 ? { placeholder: 'Passenger Full Name', name: 'paxFullName' }
                                 : { formcontrolname: 'passengerName', placeholder: 'Passenger Name' })}
-                              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                             />
                           </div>
 
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-600">
-                              Age
-                            </label>
+                            <label className="block text-[11px] font-medium text-slate-400">Age</label>
                             <input
                               id={`mat-input-age-${idx}`}
                               type="number"
                               {...(mutatedDom
                                 ? { 'aria-label': 'Passenger Age Years' }
                                 : { formcontrolname: 'passengerAge', placeholder: 'Age' })}
-                              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                             />
                           </div>
 
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-600">
-                              Gender
-                            </label>
+                            <label className="block text-[11px] font-medium text-slate-400">Gender</label>
                             <select
                               id={`ng-gender-${idx}`}
                               defaultValue=""
                               {...(mutatedDom
                                 ? { name: 'paxGenderSelect' }
                                 : { formcontrolname: 'passengerGender' })}
-                              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                             >
                               <option value="">Select</option>
-                              <option value="M">Male (M)</option>
-                              <option value="F">Female (F)</option>
-                              <option value="T">Transgender (T)</option>
+                              <option value="M">M</option>
+                              <option value="F">F</option>
+                              <option value="T">T</option>
                             </select>
                           </div>
 
                           <div className="sm:col-span-3">
-                            <label className="block text-[11px] font-medium text-slate-600">
-                              Berth Preference
-                            </label>
+                            <label className="block text-[11px] font-medium text-slate-400">Berth</label>
                             {React.createElement(
                               'p-dropdown',
                               {
@@ -790,29 +972,27 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                               },
                               <select
                                 defaultValue=""
-                                className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                                className="w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                               >
-                                <option value="">No Preference</option>
-                                <option value="LB">Lower (LB)</option>
-                                <option value="MB">Middle (MB)</option>
-                                <option value="UB">Upper (UB)</option>
-                                <option value="SL">Side Lower (SL)</option>
-                                <option value="SU">Side Upper (SU)</option>
+                                <option value="">No Choice</option>
+                                <option value="LB">LB</option>
+                                <option value="MB">MB</option>
+                                <option value="UB">UB</option>
+                                <option value="SL">SL</option>
+                                <option value="SU">SU</option>
                               </select>
                             )}
                           </div>
 
                           <div className="sm:col-span-2">
-                            <label className="block text-[11px] font-medium text-slate-600">
-                              Meal Choice
-                            </label>
+                            <label className="block text-[11px] font-medium text-slate-400">Meal</label>
                             <select
                               id={`pr_id_meal_${idx}`}
                               defaultValue=""
                               {...(mutatedDom
                                 ? { 'aria-label': 'Meal Food Choice' }
                                 : { formcontrolname: 'passengerFoodChoice' })}
-                              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
                             >
                               <option value="">None</option>
                               <option value="V">Veg (V)</option>
@@ -822,43 +1002,81 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                           </div>
                         </div>
                       ))}
+
+                      {Array.from({ length: childRowCount }).map((_, idx) => (
+                        <div
+                          key={`child-${idx}`}
+                          className="grid grid-cols-1 gap-3 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4 sm:grid-cols-12"
+                        >
+                          <div className="sm:col-span-6">
+                            <label className="block text-[11px] font-medium text-slate-400">
+                              Child {idx + 1} Name
+                            </label>
+                            <input
+                              type="text"
+                              {...({ formcontrolname: 'infantName' } as Record<string, string>)}
+                              placeholder="Infant / Child Name"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-400">Age</label>
+                            <input
+                              type="number"
+                              {...({ formcontrolname: 'infantAge' } as Record<string, string>)}
+                              placeholder="Age"
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[11px] font-medium text-slate-400">Gender</label>
+                            <select
+                              defaultValue=""
+                              {...({ formcontrolname: 'infantGender' } as Record<string, string>)}
+                              className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                            >
+                              <option value="">Select</option>
+                              <option value="M">M</option>
+                              <option value="F">F</option>
+                            </select>
+                          </div>
+                        </div>
+                      ))}
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-3 border-t border-violet-950/80 pt-3 sm:grid-cols-2">
                       <div className="p-field">
-                        <label className="block text-xs font-medium text-slate-700">
-                          Optional GSTIN
-                        </label>
+                        <label className="block text-xs font-medium text-slate-300">Optional GSTIN</label>
                         <input
                           id="pr_id_gst_1"
                           type="text"
                           {...(mutatedDom
                             ? { placeholder: 'Enter GST Number' }
                             : { formcontrolname: 'gstNumber', placeholder: 'GSTIN (Optional)' })}
-                          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 font-mono text-sm text-white focus:border-violet-500 focus:outline-none"
                         />
                       </div>
 
                       <div className="flex flex-col justify-end gap-2">
-                        <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <label className="flex items-center gap-2 text-xs text-slate-300">
                           <input
                             id="pr_id_upgrade_chk"
                             type="checkbox"
                             {...(mutatedDom
                               ? { 'aria-label': 'Consider for Auto Upgradation' }
                               : { formcontrolname: 'autoUpgradation' })}
-                            className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                            className="h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
                           />
                           Consider for Auto Upgradation
                         </label>
-                        <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <label className="flex items-center gap-2 text-xs text-slate-300">
                           <input
                             id="pr_id_confirm_chk"
                             type="checkbox"
                             {...(mutatedDom
                               ? { 'aria-label': 'Book only if confirm berths' }
                               : { formcontrolname: 'bookOnlyIfConfirm' })}
-                            className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                            className="h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
                           />
                           Book only if confirm berths allotted
                         </label>
@@ -870,10 +1088,10 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setPassengerRowCount((c) => Math.max(1, c - 1))}
-                          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-red-600"
+                          className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-rose-400"
                         >
                           <Trash2 className="h-3 w-3" />
-                          Remove last row
+                          Remove last passenger row
                         </button>
                       </div>
                     )}
@@ -889,16 +1107,16 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                     className="mx-auto max-w-md space-y-4"
                   >
                     <div>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-semibold text-white">
                         BHIM / UPI &amp; Wallet Instant Pay
                       </h3>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-400">
                         Selects UPI App mode (GPay / PhonePe / Paytm / BHIM) &amp; fills VPA
                       </p>
                     </div>
 
                     <div className="p-field">
-                      <label className="block text-xs font-medium text-slate-700">
+                      <label className="block text-xs font-medium text-slate-300">
                         Payment App / Mode
                       </label>
                       <select
@@ -907,7 +1125,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                         {...(mutatedDom
                           ? { 'aria-label': 'Payment Method App' }
                           : { formcontrolname: 'paymentMethod' })}
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        className={darkInputClass}
                       >
                         <option value="">Choose Payment App</option>
                         <option value="BHIM_UPI">BHIM / Direct UPI</option>
@@ -918,7 +1136,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                     </div>
 
                     <div className="p-field">
-                      <label htmlFor="upiVpaAddress" className="block text-xs font-medium text-slate-700">
+                      <label htmlFor="upiVpaAddress" className="block text-xs font-medium text-slate-300">
                         Enter UPI ID / VPA
                       </label>
                       <input
@@ -927,7 +1145,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                         {...(mutatedDom
                           ? { placeholder: 'example@okaxis' }
                           : { formcontrolname: 'upiId', placeholder: 'Enter UPI / VPA ID' })}
-                        className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                        className={darkInputClass}
                       />
                     </div>
 
@@ -935,7 +1153,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                       id={mutatedDom ? 'confirmUpiPayButton' : 'payBtn'}
                       type="submit"
                       {...(mutatedDom ? { name: 'verifyAndPayBtn' } : { 'aria-label': 'Pay' })}
-                      className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+                      className="w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-violet-500"
                     >
                       Verify &amp; Pay
                     </button>
@@ -951,15 +1169,19 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="bg-slate-50 p-6">
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <h3 className="font-display text-sm font-semibold text-slate-900">
-                  Active Encrypted Form Payload ({activeProfile.formName})
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  Decrypted in memory from FormProfileManager.kt and injected into autofill.js on onPageFinished.
+            <div className="bg-[#0E0E1A] p-6">
+              <div className="rounded-xl border border-violet-900/60 bg-[#141422] p-5">
+                <div className="flex items-center gap-2">
+                  <Train className="h-4 w-4 text-violet-400" />
+                  <h3 className="font-display text-sm font-semibold text-white">
+                    IRCTC Rail Connect Native App Automation ({activeProfile.formName})
+                  </h3>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">
+                  Targets <span className="font-mono text-violet-300">cris.org.in.prs.ima</span> via{' '}
+                  <span className="font-mono text-slate-200">TatkalAccessibilityService.kt</span> using your active encrypted profile.
                 </p>
-                <pre className="mt-4 max-h-80 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-4 font-mono text-xs text-slate-800">
+                <pre className="mt-4 max-h-80 overflow-auto rounded-lg border border-violet-900/50 bg-[#080810] p-4 font-mono text-xs text-slate-200">
                   {JSON.stringify(activeProfile, null, 2)}
                 </pre>
               </div>
@@ -969,23 +1191,23 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
 
         {/* Scan Detection Trace & Auto-Fill Report */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <section className="rounded-xl border border-violet-900/50 bg-[#141422] p-5">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-semibold text-slate-900">
+              <h3 className="font-display text-sm font-semibold text-white">
                 Heuristic Scan Trace
               </h3>
-              <span className="font-mono text-xs tabular-nums text-slate-500">
+              <span className="font-mono text-xs tabular-nums text-violet-300">
                 {lastTrace.length} matched
               </span>
             </div>
 
             {lastTrace.length === 0 ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
-                <Sparkles className="mx-auto h-5 w-5 text-slate-400" />
-                <p className="mt-2 text-xs font-medium text-slate-700">
+              <div className="mt-4 rounded-lg border border-dashed border-violet-900/60 bg-[#0B0B14] p-6 text-center">
+                <Sparkles className="mx-auto h-5 w-5 text-violet-400" />
+                <p className="mt-2 text-xs font-medium text-slate-200">
                   Click Auto-Scan in the toolbar above
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-400">
                   Runs assets/scanner.js on the active DOM and records which priority tier resolved each selector.
                 </p>
               </div>
@@ -993,25 +1215,18 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
+                    <tr className="border-b border-violet-950/80 text-slate-400">
                       <th className="py-2 pr-3 font-medium">Logical Key</th>
-                      <th className="py-2 pr-3 font-medium">Generated Selector</th>
-                      <th className="py-2 font-medium">Priority Tier</th>
+                      <th className="py-2 pr-3 font-medium">Tier</th>
+                      <th className="py-2 font-medium">Generated Selector</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-violet-950/60">
                     {lastTrace.map((item) => (
                       <tr key={item.key}>
-                        <td className="py-2 pr-3 font-mono font-medium text-slate-900">
-                          {item.key}
-                          {item.ignoredAutoId && (
-                            <span className="block text-[10px] font-normal text-amber-700">
-                              ignored #{item.ignoredAutoId}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-2 pr-3 font-mono text-blue-700">{item.selector}</td>
-                        <td className="py-2 text-slate-600 whitespace-nowrap">{item.tier}</td>
+                        <td className="py-2 pr-3 font-mono font-medium text-slate-200">{item.key}</td>
+                        <td className="py-2 pr-3 font-mono text-violet-300">{item.tier}</td>
+                        <td className="py-2 font-mono text-slate-400">{item.selector}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1020,67 +1235,144 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
+          <section className="rounded-xl border border-violet-900/50 bg-[#141422] p-5">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-semibold text-slate-900">
-                Dynamic Auto-Fill Execution Log
+              <h3 className="font-display text-sm font-semibold text-white">
+                Dynamic Auto-Fill Report
               </h3>
-              <span className="font-mono text-xs tabular-nums text-slate-500">
+              <span className="font-mono text-xs tabular-nums text-emerald-400">
                 {lastAutoFillReport ? `${lastAutoFillReport.filledFields.length} filled` : 'Idle'}
               </span>
             </div>
 
             {!lastAutoFillReport ? (
-              <div className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
-                <Play className="mx-auto h-5 w-5 text-slate-400" />
-                <p className="mt-2 text-xs font-medium text-slate-700">
-                  No execution report yet
+              <div className="mt-4 rounded-lg border border-dashed border-violet-900/60 bg-[#0B0B14] p-6 text-center">
+                <Play className="mx-auto h-5 w-5 text-violet-400" />
+                <p className="mt-2 text-xs font-medium text-slate-200">
+                  Run Auto-Fill or edit values &amp; Save from Website
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Click Run Auto-Fill (or enable Auto-fill on page load) to execute assets/autofill.js with savedSelectorsJson.
+                <p className="mt-1 text-xs text-slate-400">
+                  Dispatches native input, change, and Angular blur events across React/PrimeNG controls.
                 </p>
               </div>
             ) : (
               <div className="mt-3 space-y-3 text-xs">
                 <div>
-                  <span className="font-medium text-emerald-700">
-                    Filled Fields ({lastAutoFillReport.filledFields.length})
-                  </span>
-                  {lastAutoFillReport.filledFields.length > 0 ? (
-                    <p className="mt-1 font-mono text-slate-700">
-                      {lastAutoFillReport.filledFields.join(', ')}
-                    </p>
-                  ) : (
-                    <p className="mt-1 text-slate-500">
-                      None matched on this page. Click Auto-Scan if the DOM attributes changed.
-                    </p>
-                  )}
+                  <div className="font-medium text-slate-300">Filled Fields</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {lastAutoFillReport.filledFields.length > 0 ? (
+                      lastAutoFillReport.filledFields.map((field) => (
+                        <span
+                          key={field}
+                          className="rounded border border-emerald-700/60 bg-emerald-950/40 px-2 py-0.5 font-mono text-[11px] text-emerald-300"
+                        >
+                          {field}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-slate-500">No matching fields on current page.</span>
+                    )}
+                  </div>
                 </div>
 
                 {lastAutoFillReport.clickedActions.length > 0 && (
                   <div>
-                    <span className="font-medium text-blue-700">
-                      Triggered Row Expansions
-                    </span>
-                    <p className="mt-1 font-mono text-slate-700">
-                      {lastAutoFillReport.clickedActions.join(', ')}
-                    </p>
+                    <div className="font-medium text-slate-300">Triggered Actions</div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {lastAutoFillReport.clickedActions.map((act) => (
+                        <span
+                          key={act}
+                          className="rounded border border-violet-700/60 bg-violet-950/50 px-2 py-0.5 font-mono text-[11px] text-violet-300"
+                        >
+                          {act}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
-
-                <div>
-                  <span className="font-medium text-slate-500">
-                    Other-Page Keys Skipped Safely ({lastAutoFillReport.skippedKeys.length})
-                  </span>
-                  <p className="mt-1 font-mono text-[11px] text-slate-400">
-                    {lastAutoFillReport.skippedKeys.join(', ')}
-                  </p>
-                </div>
               </div>
             )}
           </section>
         </div>
       </div>
+
+      {/* Native Train Search & Class Fare Picker Preview Modal */}
+      {showTrainPicker && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-xl rounded-xl border border-violet-900/60 bg-[#141422] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-violet-950/80 px-5 py-4">
+              <div>
+                <h2 className="font-display text-base font-semibold text-white">
+                  Train Search &amp; Fare Picker ({srcCode} → {dstCode})
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Tap any class box to select Train No &amp; Class for {activeProfile.formName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTrainPicker(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-[#1E1E2E] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[420px] space-y-3 overflow-y-auto p-5">
+              {SAMPLE_TRAIN_RESULTS.map((train) => (
+                <div
+                  key={train.number}
+                  className="rounded-xl border border-violet-900/50 bg-[#0B0B14] p-4"
+                >
+                  <div className="flex items-center justify-between text-sm font-semibold text-white">
+                    <span>
+                      {train.number} · {train.name}
+                    </span>
+                    <span className="font-mono text-xs text-slate-400">
+                      {train.dep} → {train.arr} ({train.duration})
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {train.classes.map((cls) => (
+                      <button
+                        key={cls.code}
+                        type="button"
+                        onClick={() => {
+                          onUpdateActiveProfile({
+                            trainNumber: train.number,
+                            travelClass: cls.code,
+                          });
+                          setShowTrainPicker(false);
+                          setFormKey((k) => k + 1);
+                          onToast(`Selected ${train.number} (${cls.code}) into active form.`);
+                        }}
+                        className="rounded-lg border border-violet-800/70 bg-[#1E1E2E] px-3 py-2 text-left transition-colors hover:border-violet-500 hover:bg-violet-950/60"
+                      >
+                        <div className="flex items-center justify-between gap-3 text-xs font-bold text-white">
+                          <span>{cls.code}</span>
+                          <span className="text-slate-300 tabular-nums">{cls.fare}</span>
+                        </div>
+                        <div
+                          className={`mt-0.5 text-[11px] font-semibold ${
+                            cls.isAvl ? 'text-emerald-400' : 'text-amber-400'
+                          }`}
+                        >
+                          {cls.status}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

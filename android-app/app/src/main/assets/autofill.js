@@ -59,7 +59,7 @@
     var target = el;
 
     var tag = target.tagName.toLowerCase();
-    if (tag === "p-autocomplete" || tag === "p-dropdown") {
+    if (tag === "p-autocomplete" || tag === "p-dropdown" || tag === "p-calendar") {
       var innerInput = target.querySelector("input, select");
       if (innerInput) {
         target = innerInput;
@@ -218,6 +218,7 @@
     var genderNodes = queryAll(scope, selectors.psgn_gender);
     var berthNodes = queryAll(scope, selectors.psgn_berth);
     var mealNodes = queryAll(scope, selectors.psgn_meal);
+    var natNodes = queryAll(scope, selectors.psgn_nationality);
 
     for (var i = 0; i < passengers.length; i++) {
       var psgn = passengers[i] || {};
@@ -235,6 +236,57 @@
       }
       if (mealNodes[i] && psgn.meal && setInputValue(mealNodes[i], psgn.meal)) {
         report.filledFields.push("psgn_meal[" + i + "]");
+      }
+      if (natNodes[i] && psgn.nationality && setInputValue(natNodes[i], psgn.nationality)) {
+        report.filledFields.push("psgn_nationality[" + i + "]");
+      }
+    }
+  }
+
+  function fillChildren(scope, config, selectors, report) {
+    var children = Array.isArray(config.children) ? config.children : [];
+    if (children.length === 0) return;
+
+    var childNameNodes = queryAll(scope, selectors.child_name);
+    var addChildBtn = queryFirst(scope, selectors.add_child_btn);
+    var missingRows = children.length - childNameNodes.length;
+
+    if (missingRows > 0 && addChildBtn) {
+      var remaining = missingRows;
+      var stepChild = function () {
+        if (remaining > 0) {
+          addChildBtn.click();
+          report.clickedActions.push("add_child_btn");
+          remaining--;
+          setTimeout(stepChild, 140);
+        } else {
+          applyChildValues(scope, children, selectors, report);
+        }
+      };
+      stepChild();
+      return;
+    }
+
+    if (childNameNodes.length > 0) {
+      applyChildValues(scope, children, selectors, report);
+    }
+  }
+
+  function applyChildValues(scope, children, selectors, report) {
+    var nameNodes = queryAll(scope, selectors.child_name);
+    var ageNodes = queryAll(scope, selectors.child_age);
+    var genderNodes = queryAll(scope, selectors.child_gender);
+
+    for (var i = 0; i < children.length; i++) {
+      var child = children[i] || {};
+      if (nameNodes[i] && child.name && setInputValue(nameNodes[i], child.name)) {
+        report.filledFields.push("child_name[" + i + "]");
+      }
+      if (ageNodes[i] && child.age !== undefined && setInputValue(ageNodes[i], child.age)) {
+        report.filledFields.push("child_age[" + i + "]");
+      }
+      if (genderNodes[i] && child.gender && setInputValue(genderNodes[i], child.gender)) {
+        report.filledFields.push("child_gender[" + i + "]");
       }
     }
   }
@@ -257,13 +309,31 @@
       skippedKeys: []
     };
 
+    var formattedJourneyDate = config.journeyDate;
+    if (formattedJourneyDate && selectors.journey_date) {
+      var dateNode = queryFirst(scope, selectors.journey_date);
+      var innerDateInput =
+        dateNode && dateNode.tagName && dateNode.tagName.toLowerCase().indexOf("p-") === 0
+          ? dateNode.querySelector("input")
+          : dateNode;
+      if (
+        innerDateInput &&
+        (innerDateInput.getAttribute("type") || "").toLowerCase() !== "date" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(String(formattedJourneyDate).trim())
+      ) {
+        var parts = String(formattedJourneyDate).trim().split("-");
+        formattedJourneyDate = parts[2] + "/" + parts[1] + "/" + parts[0];
+      }
+    }
+
     var scalarMappings = [
-      { key: "login_user", value: config.username },
-      { key: "login_pass", value: config.password },
+      { key: "login_user", value: config.loginManually ? "" : config.username },
+      { key: "login_pass", value: config.loginManually ? "" : config.password },
       { key: "security_ans", value: config.securityAnswer },
       { key: "src_station", value: config.srcStation },
       { key: "dst_station", value: config.dstStation },
-      { key: "journey_date", value: config.journeyDate },
+      { key: "boarding_station", value: config.boardingStation },
+      { key: "journey_date", value: formattedJourneyDate },
       { key: "train_no", value: config.trainNumber },
       { key: "quota_select", value: config.quota },
       { key: "class_select", value: config.travelClass },
@@ -310,8 +380,9 @@
       }
     }
 
-    // Multi-passenger dynamic rows
+    // Multi-passenger & Child dynamic rows
     fillPassengers(scope, config, selectors, report);
+    fillChildren(scope, config, selectors, report);
 
     // Install SPA MutationObserver automatically inside Android WebView
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
@@ -319,6 +390,17 @@
     }
 
     return report;
+  }
+
+  function triggerAvailabilityClick(savedSelectorsInput, rootScope) {
+    var selectors = parseJsonInput(savedSelectorsInput);
+    var scope = rootScope || document;
+    var btn = selectors.search_trains_btn ? queryFirst(scope, selectors.search_trains_btn) : null;
+    if (btn && typeof btn.click === "function") {
+      btn.click();
+      return true;
+    }
+    return false;
   }
 
   function ensureSpaObserver(scope) {
@@ -366,4 +448,5 @@
   }
 
   globalScope.runAutoFill = runAutoFill;
+  globalScope.triggerAvailabilityClick = triggerAvailabilityClick;
 })(typeof window !== "undefined" ? window : globalThis);

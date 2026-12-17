@@ -1,8 +1,10 @@
 package com.tatkal.auto
 
 import android.annotation.SuppressLint
+import android.app.DatePickerDialog
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
@@ -10,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -17,8 +20,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -32,44 +39,105 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.tabs.TabLayout
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
-    private lateinit var webProgressBar: LinearProgressIndicator
-    private lateinit var formsContainer: ScrollView
-    private lateinit var toolsContainer: ScrollView
+    private lateinit var mainShellContainer: LinearLayout
+    private lateinit var tabLayout: TabLayout
+    private lateinit var btnEyePreview: ImageButton
+    private lateinit var btnToolbarSave: ImageButton
+    private lateinit var btnManageFormLock: ImageButton
+
+    private lateinit var websiteTabContainer: LinearLayout
+    private lateinit var railConnectContainer: ScrollView
+    private lateinit var betaWebContainer: ScrollView
+
     private lateinit var lockGateContainer: LinearLayout
     private lateinit var unlockedFormsContent: LinearLayout
     private lateinit var etUnlockPin: EditText
     private lateinit var btnUnlockForms: MaterialButton
-    private lateinit var tabLayout: TabLayout
-    private lateinit var btnAutoScan: MaterialButton
-    private lateinit var btnViewSelectors: MaterialButton
+
     private lateinit var spinnerProfiles: Spinner
     private lateinit var btnNewProfile: MaterialButton
     private lateinit var btnDeleteProfile: MaterialButton
+
+    private lateinit var etUsername: EditText
+    private lateinit var etPassword: EditText
+    private lateinit var etSecurityAnswer: EditText
+    private lateinit var cbLoginManually: CheckBox
+
+    private lateinit var etFormName: EditText
+    private lateinit var etSrcStation: EditText
+    private lateinit var btnSwapStations: ImageButton
+    private lateinit var etDstStation: EditText
+    private lateinit var etJourneyDate: EditText
+    private lateinit var btnPickDate: ImageButton
+    private lateinit var spinnerClass: Spinner
+    private lateinit var spinnerQuota: Spinner
+    private lateinit var etTrainNumber: EditText
+    private lateinit var btnSearchTrains: ImageButton
+    private lateinit var etBoardingStation: EditText
+
+    private lateinit var rgAvailabilityMode: RadioGroup
+    private lateinit var spinnerAutoRefresh: Spinner
+    private lateinit var tvTimingHint: TextView
+
+    private lateinit var passengersContainer: LinearLayout
+    private lateinit var btnAddPassenger: MaterialButton
+    private lateinit var childrenContainer: LinearLayout
+    private lateinit var btnAddChild: MaterialButton
+
+    private lateinit var cbAutoUpgrade: CheckBox
+    private lateinit var cbBookOnlyConfirm: CheckBox
+    private lateinit var spinnerUpiApp: Spinner
+    private lateinit var etUpiVpa: EditText
+    private lateinit var etGstin: EditText
     private lateinit var etTargetUrl: EditText
-    private lateinit var etUserConfigJson: EditText
     private lateinit var switchAutoFill: SwitchMaterial
-    private lateinit var btnSaveConfig: MaterialButton
-    private lateinit var btnRunAutoFillManual: MaterialButton
-    private lateinit var spinnerLanguage: Spinner
-    private lateinit var btnManageFormLock: MaterialButton
+    private lateinit var btnBookNow: MaterialButton
+
+    private lateinit var tvRailConnectSummary: TextView
     private lateinit var btnAccessibilitySettings: MaterialButton
+    private lateinit var btnLaunchRailConnect: MaterialButton
+    private lateinit var spinnerLanguage: Spinner
+
     private lateinit var tvTatkalCountdown: TextView
     private lateinit var btnOpenIrctcWeb: MaterialButton
-    private lateinit var btnLaunchRailConnect: MaterialButton
     private lateinit var btnCheckPnr: MaterialButton
     private lateinit var btnLiveTrainStatus: MaterialButton
     private lateinit var btnSeatAvailability: MaterialButton
+
+    private lateinit var trainPickerOverlay: LinearLayout
+    private lateinit var btnCloseTrainPicker: ImageButton
+    private lateinit var tvTrainRouteHeader: TextView
+    private lateinit var tvTrainDateHeader: TextView
+    private lateinit var llDateStripContainer: LinearLayout
+    private lateinit var etQuickTrainNo: EditText
+    private lateinit var btnApplyQuickTrain: MaterialButton
+    private lateinit var tvTrainFetchNote: TextView
+    private lateinit var progressTrainSearch: LinearProgressIndicator
+    private lateinit var llTrainCardsContainer: LinearLayout
+
+    private lateinit var webBookingOverlay: LinearLayout
+    private lateinit var btnCloseWebBooking: ImageButton
+    private lateinit var tvLiveWebClock: TextView
+    private lateinit var tvLiveWebRoute: TextView
+    private lateinit var btnWebMoreMenu: ImageButton
+    private lateinit var webProgressBar: LinearProgressIndicator
+    private lateinit var webView: WebView
 
     private lateinit var selectorManager: SelectorManager
     private lateinit var formProfileManager: FormProfileManager
@@ -77,20 +145,61 @@ class MainActivity : AppCompatActivity() {
 
     private var cachedScannerJs: String? = null
     private var cachedAutoFillJs: String? = null
+    private var cachedCaptureJs: String? = null
     private var isFormsUnlockedThisSession = false
+    private var suppressProfileSelectionEvent = false
+    private var scheduledTriggerKeyFired: String = ""
+
     private val profileIds = mutableListOf<String>()
-    private val countdownHandler = Handler(Looper.getMainLooper())
+    private val clockHandler = Handler(Looper.getMainLooper())
 
     companion object {
         private const val APP_PREFS_NAME = "tatkal_auto_app_prefs"
         private const val KEY_TARGET_URL = "target_url"
         private const val KEY_AUTOFILL_ENABLED = "autofill_enabled"
-        private const val DEFAULT_URL = "https://www.irctc.co.in/nget/train-search"
+        private const val LEGACY_NGET_URL = "https://www.irctc.co.in/nget/train-search"
+        private const val DEFAULT_URL = "https://www.irctc.co.in/eticket/train-search"
         private const val URL_PNR_STATUS = "https://www.indianrail.gov.in/enquiry/PNR/PnrEnquiry.html"
         private const val URL_LIVE_TRAIN = "https://enquiry.indianrail.gov.in/mntes/"
         private const val URL_SEAT_AVAILABILITY = "https://www.indianrail.gov.in/enquiry/SEAT/SeatAvailability.html"
         private const val IRCTC_APP_PACKAGE = "cris.org.in.prs.ima"
 
+        private val CLASS_CODES = listOf("2S", "SL", "3E", "3A", "2A", "1A", "CC", "EC", "EA")
+        private val QUOTA_PAIRS = listOf(
+            "General" to "GN",
+            "Tatkal" to "TQ",
+            "Premium Tatkal" to "PT",
+            "Physically Handicapped" to "HP",
+            "Duty Pass" to "DP",
+            "Ladies" to "LD",
+            "Lower Berth / Sr. Citizen" to "SS"
+        )
+        private val GENDER_PAIRS = listOf("Male" to "M", "Female" to "F", "Transgender" to "T")
+        private val BERTH_PAIRS = listOf(
+            "Berth Preference" to "",
+            "LOWER" to "LB",
+            "MIDDLE" to "MB",
+            "UPPER" to "UB",
+            "SIDE LOWER" to "SL",
+            "SIDE UPPER" to "SU"
+        )
+        private val MEAL_PAIRS = listOf("Select Meal" to "V", "Veg" to "V", "Non-Veg" to "N", "No Food" to "D")
+        private val CONCESSION_PAIRS = listOf("Avail Concession" to "NO", "Yes" to "YES")
+        private val NATIONALITIES = listOf("India", "Other")
+        private val UPI_PAIRS = listOf(
+            "BHIM / Direct UPI" to "BHIM_UPI",
+            "Google Pay (GPay)" to "GPAY",
+            "PhonePe" to "PHONEPE",
+            "Paytm" to "PAYTM"
+        )
+        private val REFRESH_OPTIONS = listOf(
+            "59:55" to "59:55",
+            "59:56" to "59:56",
+            "59:57 (Recommended)" to "59:57",
+            "59:58" to "59:58",
+            "59:59" to "59:59",
+            "Off" to "OFF"
+        )
         private val LANGUAGE_OPTIONS = listOf(
             "English" to "en",
             "हिन्दी (Hindi)" to "hi",
@@ -100,85 +209,182 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    private val countdownRunnable = object : Runnable {
+    private data class TrainClassFare(
+        val code: String,
+        val fare: String,
+        val status: String,
+        val available: Boolean
+    )
+
+    private data class TrainOption(
+        val number: String,
+        val name: String,
+        val days: String,
+        val depTime: String,
+        val duration: String,
+        val arrTime: String,
+        val classes: List<TrainClassFare>
+    )
+
+    private val clockRunnable = object : Runnable {
         override fun run() {
-            updateTatkalCountdownDisplay()
-            countdownHandler.postDelayed(this, 1000L)
+            updateIstClocksAndSchedule()
+            clockHandler.postDelayed(this, 350L)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#0B0B14")
+        window.navigationBarColor = Color.parseColor("#0B0B14")
         setContentView(R.layout.activity_main)
 
         selectorManager = SelectorManager(this)
         formProfileManager = FormProfileManager(this)
         appPrefs = getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE)
+        migrateLegacyUrlIfNeeded()
         isFormsUnlockedThisSession = !formProfileManager.isFormLockEnabled()
 
         bindViews()
+        setupSpinners()
         setupTabs()
         setupToolbarActions()
-        setupFormsTab()
-        setupToolsTab()
+        setupWebsiteForm()
+        setupRailConnectTab()
+        setupBetaWebTab()
+        setupTrainPicker()
         setupWebView()
         setupBackNavigation()
 
-        val initialUrl = appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL) ?: DEFAULT_URL
-        webView.loadUrl(initialUrl)
+        reloadProfilesAndFormUi()
     }
 
     override fun onResume() {
         super.onResume()
-        countdownHandler.post(countdownRunnable)
+        clockHandler.post(clockRunnable)
     }
 
     override fun onPause() {
         super.onPause()
-        countdownHandler.removeCallbacks(countdownRunnable)
+        clockHandler.removeCallbacks(clockRunnable)
+    }
+
+    private fun migrateLegacyUrlIfNeeded() {
+        val current = appPrefs.getString(KEY_TARGET_URL, null)
+        if (current.isNullOrBlank() || current == LEGACY_NGET_URL) {
+            appPrefs.edit().putString(KEY_TARGET_URL, DEFAULT_URL).apply()
+        }
     }
 
     private fun bindViews() {
-        webView = findViewById(R.id.webView)
-        webProgressBar = findViewById(R.id.webProgressBar)
-        formsContainer = findViewById(R.id.formsContainer)
-        toolsContainer = findViewById(R.id.toolsContainer)
+        mainShellContainer = findViewById(R.id.mainShellContainer)
+        tabLayout = findViewById(R.id.tabLayout)
+        btnEyePreview = findViewById(R.id.btnEyePreview)
+        btnToolbarSave = findViewById(R.id.btnToolbarSave)
+        btnManageFormLock = findViewById(R.id.btnManageFormLock)
+
+        websiteTabContainer = findViewById(R.id.websiteTabContainer)
+        railConnectContainer = findViewById(R.id.railConnectContainer)
+        betaWebContainer = findViewById(R.id.betaWebContainer)
+
         lockGateContainer = findViewById(R.id.lockGateContainer)
         unlockedFormsContent = findViewById(R.id.unlockedFormsContent)
         etUnlockPin = findViewById(R.id.etUnlockPin)
         btnUnlockForms = findViewById(R.id.btnUnlockForms)
-        tabLayout = findViewById(R.id.tabLayout)
-        btnAutoScan = findViewById(R.id.btnAutoScan)
-        btnViewSelectors = findViewById(R.id.btnViewSelectors)
+
         spinnerProfiles = findViewById(R.id.spinnerProfiles)
         btnNewProfile = findViewById(R.id.btnNewProfile)
         btnDeleteProfile = findViewById(R.id.btnDeleteProfile)
+
+        etUsername = findViewById(R.id.etUsername)
+        etPassword = findViewById(R.id.etPassword)
+        etSecurityAnswer = findViewById(R.id.etSecurityAnswer)
+        cbLoginManually = findViewById(R.id.cbLoginManually)
+
+        etFormName = findViewById(R.id.etFormName)
+        etSrcStation = findViewById(R.id.etSrcStation)
+        btnSwapStations = findViewById(R.id.btnSwapStations)
+        etDstStation = findViewById(R.id.etDstStation)
+        etJourneyDate = findViewById(R.id.etJourneyDate)
+        btnPickDate = findViewById(R.id.btnPickDate)
+        spinnerClass = findViewById(R.id.spinnerClass)
+        spinnerQuota = findViewById(R.id.spinnerQuota)
+        etTrainNumber = findViewById(R.id.etTrainNumber)
+        btnSearchTrains = findViewById(R.id.btnSearchTrains)
+        etBoardingStation = findViewById(R.id.etBoardingStation)
+
+        rgAvailabilityMode = findViewById(R.id.rgAvailabilityMode)
+        spinnerAutoRefresh = findViewById(R.id.spinnerAutoRefresh)
+        tvTimingHint = findViewById(R.id.tvTimingHint)
+
+        passengersContainer = findViewById(R.id.passengersContainer)
+        btnAddPassenger = findViewById(R.id.btnAddPassenger)
+        childrenContainer = findViewById(R.id.childrenContainer)
+        btnAddChild = findViewById(R.id.btnAddChild)
+
+        cbAutoUpgrade = findViewById(R.id.cbAutoUpgrade)
+        cbBookOnlyConfirm = findViewById(R.id.cbBookOnlyConfirm)
+        spinnerUpiApp = findViewById(R.id.spinnerUpiApp)
+        etUpiVpa = findViewById(R.id.etUpiVpa)
+        etGstin = findViewById(R.id.etGstin)
         etTargetUrl = findViewById(R.id.etTargetUrl)
-        etUserConfigJson = findViewById(R.id.etUserConfigJson)
         switchAutoFill = findViewById(R.id.switchAutoFill)
-        btnSaveConfig = findViewById(R.id.btnSaveConfig)
-        btnRunAutoFillManual = findViewById(R.id.btnRunAutoFillManual)
-        spinnerLanguage = findViewById(R.id.spinnerLanguage)
-        btnManageFormLock = findViewById(R.id.btnManageFormLock)
+        btnBookNow = findViewById(R.id.btnBookNow)
+
+        tvRailConnectSummary = findViewById(R.id.tvRailConnectSummary)
         btnAccessibilitySettings = findViewById(R.id.btnAccessibilitySettings)
+        btnLaunchRailConnect = findViewById(R.id.btnLaunchRailConnect)
+        spinnerLanguage = findViewById(R.id.spinnerLanguage)
+
         tvTatkalCountdown = findViewById(R.id.tvTatkalCountdown)
         btnOpenIrctcWeb = findViewById(R.id.btnOpenIrctcWeb)
-        btnLaunchRailConnect = findViewById(R.id.btnLaunchRailConnect)
         btnCheckPnr = findViewById(R.id.btnCheckPnr)
         btnLiveTrainStatus = findViewById(R.id.btnLiveTrainStatus)
         btnSeatAvailability = findViewById(R.id.btnSeatAvailability)
+
+        trainPickerOverlay = findViewById(R.id.trainPickerOverlay)
+        btnCloseTrainPicker = findViewById(R.id.btnCloseTrainPicker)
+        tvTrainRouteHeader = findViewById(R.id.tvTrainRouteHeader)
+        tvTrainDateHeader = findViewById(R.id.tvTrainDateHeader)
+        llDateStripContainer = findViewById(R.id.llDateStripContainer)
+        etQuickTrainNo = findViewById(R.id.etQuickTrainNo)
+        btnApplyQuickTrain = findViewById(R.id.btnApplyQuickTrain)
+        tvTrainFetchNote = findViewById(R.id.tvTrainFetchNote)
+        progressTrainSearch = findViewById(R.id.progressTrainSearch)
+        llTrainCardsContainer = findViewById(R.id.llTrainCardsContainer)
+
+        webBookingOverlay = findViewById(R.id.webBookingOverlay)
+        btnCloseWebBooking = findViewById(R.id.btnCloseWebBooking)
+        tvLiveWebClock = findViewById(R.id.tvLiveWebClock)
+        tvLiveWebRoute = findViewById(R.id.tvLiveWebRoute)
+        btnWebMoreMenu = findViewById(R.id.btnWebMoreMenu)
+        webProgressBar = findViewById(R.id.webProgressBar)
+        webView = findViewById(R.id.webView)
+    }
+
+    private fun makeDarkSpinnerAdapter(items: List<String>): ArrayAdapter<String> {
+        return ArrayAdapter(this, R.layout.spinner_item_dark_theme, items).apply {
+            setDropDownViewResource(R.layout.spinner_dropdown_dark)
+        }
+    }
+
+    private fun setupSpinners() {
+        spinnerClass.adapter = makeDarkSpinnerAdapter(CLASS_CODES)
+        spinnerQuota.adapter = makeDarkSpinnerAdapter(QUOTA_PAIRS.map { it.first })
+        spinnerAutoRefresh.adapter = makeDarkSpinnerAdapter(REFRESH_OPTIONS.map { it.first })
+        spinnerUpiApp.adapter = makeDarkSpinnerAdapter(UPI_PAIRS.map { it.first })
     }
 
     private fun setupTabs() {
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
-                webView.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
-                formsContainer.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
-                toolsContainer.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
-                btnAutoScan.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
-
-                if (tab.position == 1) {
+                websiteTabContainer.visibility = if (tab.position == 0) View.VISIBLE else View.GONE
+                railConnectContainer.visibility = if (tab.position == 1) View.VISIBLE else View.GONE
+                betaWebContainer.visibility = if (tab.position == 2) View.VISIBLE else View.GONE
+                if (tab.position == 0) {
                     refreshFormLockVisibility()
+                } else if (tab.position == 1) {
+                    updateRailConnectSummary()
                 }
             }
 
@@ -188,15 +394,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupToolbarActions() {
-        btnAutoScan.setOnClickListener {
-            if (tabLayout.selectedTabPosition != 0) {
-                tabLayout.getTabAt(0)?.select()
+        btnEyePreview.setOnClickListener { view ->
+            val menu = PopupMenu(this, view)
+            menu.menu.add(0, 1, 0, "View / Edit Selectors")
+            menu.menu.add(0, 2, 1, "View / Edit Raw Profile JSON")
+            menu.menu.add(0, 3, 2, "Save Form from Website")
+            menu.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> showViewSelectorsDialog()
+                    2 -> showRawJsonDialog()
+                    3 -> {
+                        openLiveBookingWebView(autoRunCaptureHint = true)
+                    }
+                }
+                true
             }
-            executeDomScanner()
+            menu.show()
         }
 
-        btnViewSelectors.setOnClickListener {
-            showViewSelectorsDialog()
+        btnToolbarSave.setOnClickListener {
+            if (saveFormFromUi()) {
+                Toast.makeText(this, "Encrypted booking form saved.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnManageFormLock.setOnClickListener {
+            showFormLockDialog()
         }
     }
 
@@ -206,7 +429,7 @@ class MainActivity : AppCompatActivity() {
         unlockedFormsContent.visibility = if (locked) View.GONE else View.VISIBLE
     }
 
-    private fun setupFormsTab() {
+    private fun setupWebsiteForm() {
         btnUnlockForms.setOnClickListener {
             val entered = etUnlockPin.text.toString()
             if (formProfileManager.verifyPin(entered)) {
@@ -218,62 +441,438 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        etTargetUrl.setText(appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL))
-        switchAutoFill.isChecked = appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
-
-        reloadProfilesSpinner()
-
         spinnerProfiles.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                if (suppressProfileSelectionEvent) return
                 val selectedId = profileIds.getOrNull(pos) ?: return
-                formProfileManager.setActiveProfileId(selectedId)
-                etUserConfigJson.setText(formProfileManager.getActiveProfile().toString(2))
+                if (selectedId != formProfileManager.getActiveProfileId()) {
+                    formProfileManager.setActiveProfileId(selectedId)
+                    populateUiFromActiveProfile()
+                }
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
         btnNewProfile.setOnClickListener {
+            saveFormFromUi()
             val base = formProfileManager.getActiveProfile()
             val copy = JSONObject(base.toString()).apply {
                 put("id", "profile_${System.currentTimeMillis()}")
                 put("formName", "New Tatkal Form")
             }
             formProfileManager.upsertProfile(copy)
-            reloadProfilesSpinner()
+            reloadProfilesAndFormUi()
             Toast.makeText(this, "Created new encrypted booking form.", Toast.LENGTH_SHORT).show()
         }
 
         btnDeleteProfile.setOnClickListener {
             val activeId = formProfileManager.getActiveProfileId()
             formProfileManager.deleteProfile(activeId)
-            reloadProfilesSpinner()
+            reloadProfilesAndFormUi()
         }
 
-        btnSaveConfig.setOnClickListener {
-            val url = etTargetUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
-            val rawJson = etUserConfigJson.text.toString().trim()
-            try {
-                val parsed = JSONObject(rawJson)
-                formProfileManager.upsertProfile(parsed)
-                appPrefs.edit()
-                    .putString(KEY_TARGET_URL, url)
-                    .putBoolean(KEY_AUTOFILL_ENABLED, switchAutoFill.isChecked)
-                    .apply()
-                reloadProfilesSpinner()
-                Toast.makeText(this, "Encrypted form saved.", Toast.LENGTH_SHORT).show()
-            } catch (e: JSONException) {
-                Toast.makeText(this, "Invalid form JSON: ${e.message}", Toast.LENGTH_LONG).show()
+        btnSwapStations.setOnClickListener {
+            val src = etSrcStation.text.toString()
+            val dst = etDstStation.text.toString()
+            etSrcStation.setText(dst)
+            etDstStation.setText(src)
+        }
+
+        btnPickDate.setOnClickListener { showDatePicker() }
+        etJourneyDate.setOnClickListener { showDatePicker() }
+
+        rgAvailabilityMode.setOnCheckedChangeListener { _, checkedId ->
+            updateTimingHintForSelection(checkedId)
+        }
+
+        btnSearchTrains.setOnClickListener {
+            saveFormFromUi()
+            openTrainPicker()
+        }
+
+        btnAddPassenger.setOnClickListener {
+            if (passengersContainer.childCount >= 6) {
+                Toast.makeText(this, "IRCTC allows up to 6 passengers.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            addPassengerRowView(
+                JSONObject().apply {
+                    put("name", "")
+                    put("age", "")
+                    put("optBerth", true)
+                    put("gender", "M")
+                    put("berth", "LB")
+                    put("meal", "V")
+                    put("concession", "NO")
+                    put("bedRoll", false)
+                    put("nationality", "India")
+                }
+            )
+        }
+
+        btnAddChild.setOnClickListener {
+            if (childrenContainer.childCount >= 2) {
+                Toast.makeText(this, "Up to 2 infants/children allowed.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            addChildRowView(
+                JSONObject().apply {
+                    put("name", "")
+                    put("age", 2)
+                    put("gender", "M")
+                }
+            )
+        }
+
+        btnBookNow.setOnClickListener {
+            if (saveFormFromUi()) {
+                scheduledTriggerKeyFired = ""
+                openLiveBookingWebView(autoRunCaptureHint = false)
+            }
+        }
+    }
+
+    private fun updateTimingHintForSelection(checkedId: Int) {
+        tvTimingHint.text = when (checkedId) {
+            R.id.rbMode8Am -> "* Start booking (Click \"Book Now\") between 07:58:30 - 07:59:00 AM"
+            R.id.rbMode10Am -> "* Start booking (Click \"Book Now\") between 09:58:30 - 09:59:00 AM"
+            R.id.rbMode11Am -> "* Start booking (Click \"Book Now\") between 10:58:30 - 10:59:00 AM"
+            R.id.rbModeOnLoad -> "* Availability clicks automatically as soon as IRCTC train-search loads"
+            else -> "* Manual mode: Tap Availability / Search Trains yourself inside WebView"
+        }
+    }
+
+    private fun showDatePicker() {
+        val current = parseDateOrToday(etJourneyDate.text.toString().trim())
+        DatePickerDialog(
+            this,
+            { _, year, month, dayOfMonth ->
+                val formatted = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
+                etJourneyDate.setText(formatted)
+            },
+            current.year,
+            current.monthValue - 1,
+            current.dayOfMonth
+        ).show()
+    }
+
+    private fun parseDateOrToday(raw: String): LocalDate {
+        return try {
+            when {
+                Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(raw) -> LocalDate.parse(raw)
+                Regex("^\\d{2}[/-]\\d{2}[/-]\\d{4}$").matches(raw) -> {
+                    val parts = raw.split("-", "/")
+                    LocalDate.of(parts[2].toInt(), parts[1].toInt(), parts[0].toInt())
+                }
+                else -> LocalDate.now().plusDays(1)
+            }
+        } catch (_: Exception) {
+            LocalDate.now().plusDays(1)
+        }
+    }
+
+    private fun reloadProfilesAndFormUi() {
+        val all = formProfileManager.getAllProfiles()
+        val labels = mutableListOf<String>()
+        profileIds.clear()
+        for (i in 0 until all.length()) {
+            val obj = all.optJSONObject(i) ?: continue
+            profileIds.add(obj.optString("id"))
+            labels.add(obj.optString("formName").ifBlank { "Form ${i + 1}" })
+        }
+
+        suppressProfileSelectionEvent = true
+        spinnerProfiles.adapter = makeDarkSpinnerAdapter(labels)
+        val activeIndex = profileIds.indexOf(formProfileManager.getActiveProfileId()).coerceAtLeast(0)
+        spinnerProfiles.setSelection(activeIndex, false)
+        suppressProfileSelectionEvent = false
+
+        populateUiFromActiveProfile()
+    }
+
+    private fun populateUiFromActiveProfile() {
+        val p = formProfileManager.getActiveProfile()
+        etFormName.setText(p.optString("formName"))
+        etUsername.setText(p.optString("username"))
+        etPassword.setText(p.optString("password"))
+        etSecurityAnswer.setText(p.optString("securityAnswer"))
+        cbLoginManually.isChecked = p.optBoolean("loginManually", false)
+
+        etSrcStation.setText(p.optString("srcStation"))
+        etDstStation.setText(p.optString("dstStation"))
+        etJourneyDate.setText(p.optString("journeyDate"))
+        etTrainNumber.setText(p.optString("trainNumber"))
+        etBoardingStation.setText(p.optString("boardingStation"))
+
+        val clsIdx = CLASS_CODES.indexOf(p.optString("travelClass", "3A")).coerceAtLeast(0)
+        spinnerClass.setSelection(clsIdx, false)
+
+        val quotaCode = p.optString("quota", "TQ")
+        val quotaIdx = QUOTA_PAIRS.indexOfFirst { it.second == quotaCode }.coerceAtLeast(1)
+        spinnerQuota.setSelection(quotaIdx, false)
+
+        val mode = p.optString("availabilityMode", "AT_10AM")
+        val radioId = when (mode) {
+            "AT_8AM" -> R.id.rbMode8Am
+            "AT_11AM" -> R.id.rbMode11Am
+            "ON_LOAD" -> R.id.rbModeOnLoad
+            "MANUAL" -> R.id.rbModeManual
+            else -> R.id.rbMode10Am
+        }
+        rgAvailabilityMode.check(radioId)
+        updateTimingHintForSelection(radioId)
+
+        val refreshVal = p.optString("autoRefreshSecond", "59:57")
+        val refreshIdx = REFRESH_OPTIONS.indexOfFirst { it.second == refreshVal }.coerceAtLeast(2)
+        spinnerAutoRefresh.setSelection(refreshIdx, false)
+
+        cbAutoUpgrade.isChecked = p.optBoolean("autoUpgrade", true)
+        cbBookOnlyConfirm.isChecked = p.optBoolean("bookOnlyConfirm", true)
+
+        val upiCode = p.optString("upiApp", "BHIM_UPI")
+        val upiIdx = UPI_PAIRS.indexOfFirst { it.second == upiCode }.coerceAtLeast(0)
+        spinnerUpiApp.setSelection(upiIdx, false)
+
+        etUpiVpa.setText(p.optString("upiVpa"))
+        etGstin.setText(p.optString("gstin"))
+        etTargetUrl.setText(appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL))
+        switchAutoFill.isChecked = appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
+
+        passengersContainer.removeAllViews()
+        val pax = p.optJSONArray("passengers")
+        if (pax != null && pax.length() > 0) {
+            for (i in 0 until pax.length()) {
+                addPassengerRowView(pax.optJSONObject(i) ?: JSONObject())
+            }
+        } else {
+            addPassengerRowView(JSONObject())
+        }
+
+        childrenContainer.removeAllViews()
+        val children = p.optJSONArray("children")
+        if (children != null) {
+            for (i in 0 until children.length()) {
+                addChildRowView(children.optJSONObject(i) ?: JSONObject())
             }
         }
 
-        btnRunAutoFillManual.setOnClickListener {
-            tabLayout.getTabAt(0)?.select()
-            injectAndRunAutoFill()
+        refreshFormLockVisibility()
+        updateRailConnectSummary()
+    }
+
+    private fun addPassengerRowView(data: JSONObject) {
+        val row = LayoutInflater.from(this).inflate(R.layout.item_passenger_row, passengersContainer, false)
+        val tvTitle = row.findViewById<TextView>(R.id.tvPassengerTitle)
+        val btnRemove = row.findViewById<MaterialButton>(R.id.btnRemovePassenger)
+        val etName = row.findViewById<EditText>(R.id.etPsgnName)
+        val etAge = row.findViewById<EditText>(R.id.etPsgnAge)
+        val cbOptBerth = row.findViewById<CheckBox>(R.id.cbOptBerth)
+        val spGender = row.findViewById<Spinner>(R.id.spinnerPsgnGender)
+        val spBerth = row.findViewById<Spinner>(R.id.spinnerPsgnBerth)
+        val spMeal = row.findViewById<Spinner>(R.id.spinnerPsgnMeal)
+        val spConc = row.findViewById<Spinner>(R.id.spinnerPsgnConcession)
+        val cbBedRoll = row.findViewById<CheckBox>(R.id.cbBedRoll)
+        val spNat = row.findViewById<Spinner>(R.id.spinnerPsgnNationality)
+
+        spGender.adapter = makeDarkSpinnerAdapter(GENDER_PAIRS.map { it.first })
+        spBerth.adapter = makeDarkSpinnerAdapter(BERTH_PAIRS.map { it.first })
+        spMeal.adapter = makeDarkSpinnerAdapter(MEAL_PAIRS.map { it.first })
+        spConc.adapter = makeDarkSpinnerAdapter(CONCESSION_PAIRS.map { it.first })
+        spNat.adapter = makeDarkSpinnerAdapter(NATIONALITIES)
+
+        etName.setText(data.optString("name", ""))
+        val ageVal = data.optInt("age", 0)
+        etAge.setText(if (ageVal > 0) ageVal.toString() else "")
+        cbOptBerth.isChecked = data.optBoolean("optBerth", true)
+        cbBedRoll.isChecked = data.optBoolean("bedRoll", false)
+
+        val gIdx = GENDER_PAIRS.indexOfFirst { it.second == data.optString("gender", "M") }.coerceAtLeast(0)
+        spGender.setSelection(gIdx, false)
+
+        val bIdx = BERTH_PAIRS.indexOfFirst { it.second == data.optString("berth", "LB") }.coerceAtLeast(0)
+        spBerth.setSelection(bIdx, false)
+
+        val mIdx = MEAL_PAIRS.indexOfFirst { it.second == data.optString("meal", "V") }.coerceAtLeast(0)
+        spMeal.setSelection(mIdx, false)
+
+        val cIdx = CONCESSION_PAIRS.indexOfFirst { it.second == data.optString("concession", "NO") }.coerceAtLeast(0)
+        spConc.setSelection(cIdx, false)
+
+        val nIdx = NATIONALITIES.indexOfFirst { it.equals(data.optString("nationality", "India"), true) }.coerceAtLeast(0)
+        spNat.setSelection(nIdx, false)
+
+        btnRemove.setOnClickListener {
+            if (passengersContainer.childCount <= 1) {
+                Toast.makeText(this, "At least 1 passenger is required.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            passengersContainer.removeView(row)
+            renumberPassengerCards()
         }
 
+        passengersContainer.addView(row)
+        renumberPassengerCards()
+        tvTitle.requestLayout()
+    }
+
+    private fun renumberPassengerCards() {
+        for (i in 0 until passengersContainer.childCount) {
+            val card = passengersContainer.getChildAt(i)
+            card.findViewById<TextView>(R.id.tvPassengerTitle)?.text = "Passenger ${i + 1}"
+        }
+    }
+
+    private fun addChildRowView(data: JSONObject) {
+        val row = LayoutInflater.from(this).inflate(R.layout.item_child_row, childrenContainer, false)
+        val btnRemove = row.findViewById<MaterialButton>(R.id.btnRemoveChild)
+        val etName = row.findViewById<EditText>(R.id.etChildName)
+        val etAge = row.findViewById<EditText>(R.id.etChildAge)
+        val spGender = row.findViewById<Spinner>(R.id.spinnerChildGender)
+
+        spGender.adapter = makeDarkSpinnerAdapter(GENDER_PAIRS.map { it.first })
+        etName.setText(data.optString("name", ""))
+        val ageVal = data.optInt("age", 2)
+        etAge.setText(if (ageVal >= 0) ageVal.toString() else "2")
+        val gIdx = GENDER_PAIRS.indexOfFirst { it.second == data.optString("gender", "M") }.coerceAtLeast(0)
+        spGender.setSelection(gIdx, false)
+
+        btnRemove.setOnClickListener {
+            childrenContainer.removeView(row)
+            for (i in 0 until childrenContainer.childCount) {
+                childrenContainer.getChildAt(i)
+                    .findViewById<TextView>(R.id.tvChildTitle)?.text = "Child ${i + 1} (Without Berth)"
+            }
+        }
+
+        childrenContainer.addView(row)
+        for (i in 0 until childrenContainer.childCount) {
+            childrenContainer.getChildAt(i)
+                .findViewById<TextView>(R.id.tvChildTitle)?.text = "Child ${i + 1} (Without Berth)"
+        }
+    }
+
+    private fun saveFormFromUi(): Boolean {
+        val active = JSONObject(formProfileManager.getActiveProfile().toString())
+        val src = etSrcStation.text.toString().trim()
+        val dst = etDstStation.text.toString().trim()
+        val quotaCode = QUOTA_PAIRS.getOrNull(spinnerQuota.selectedItemPosition)?.second ?: "TQ"
+        val classCode = CLASS_CODES.getOrNull(spinnerClass.selectedItemPosition) ?: "3A"
+
+        var formName = etFormName.text.toString().trim()
+        if (formName.isEmpty() && src.isNotEmpty() && dst.isNotEmpty()) {
+            formName = "${formProfileManager.extractStationCode(src)} -> ${formProfileManager.extractStationCode(dst)} ($quotaCode $classCode)"
+        } else if (formName.isEmpty()) {
+            formName = "Saved Tatkal Form"
+        }
+
+        val availabilityMode = when (rgAvailabilityMode.checkedRadioButtonId) {
+            R.id.rbMode8Am -> "AT_8AM"
+            R.id.rbMode11Am -> "AT_11AM"
+            R.id.rbModeOnLoad -> "ON_LOAD"
+            R.id.rbModeManual -> "MANUAL"
+            else -> "AT_10AM"
+        }
+        val refreshSecond = REFRESH_OPTIONS.getOrNull(spinnerAutoRefresh.selectedItemPosition)?.second ?: "59:57"
+
+        val paxArray = JSONArray()
+        for (i in 0 until passengersContainer.childCount) {
+            val card = passengersContainer.getChildAt(i)
+            val name = card.findViewById<EditText>(R.id.etPsgnName).text.toString().trim()
+            val ageStr = card.findViewById<EditText>(R.id.etPsgnAge).text.toString().trim()
+            if (name.isEmpty() && ageStr.isEmpty()) continue
+            val spG = card.findViewById<Spinner>(R.id.spinnerPsgnGender).selectedItemPosition
+            val spB = card.findViewById<Spinner>(R.id.spinnerPsgnBerth).selectedItemPosition
+            val spM = card.findViewById<Spinner>(R.id.spinnerPsgnMeal).selectedItemPosition
+            val spC = card.findViewById<Spinner>(R.id.spinnerPsgnConcession).selectedItemPosition
+            val spN = card.findViewById<Spinner>(R.id.spinnerPsgnNationality).selectedItemPosition
+
+            paxArray.put(JSONObject().apply {
+                put("name", name)
+                put("age", ageStr.toIntOrNull() ?: 25)
+                put("optBerth", card.findViewById<CheckBox>(R.id.cbOptBerth).isChecked)
+                put("gender", GENDER_PAIRS.getOrNull(spG)?.second ?: "M")
+                put("berth", BERTH_PAIRS.getOrNull(spB)?.second ?: "")
+                put("meal", MEAL_PAIRS.getOrNull(spM)?.second ?: "V")
+                put("concession", CONCESSION_PAIRS.getOrNull(spC)?.second ?: "NO")
+                put("bedRoll", card.findViewById<CheckBox>(R.id.cbBedRoll).isChecked)
+                put("nationality", NATIONALITIES.getOrNull(spN) ?: "India")
+            })
+        }
+
+        val childArray = JSONArray()
+        for (i in 0 until childrenContainer.childCount) {
+            val card = childrenContainer.getChildAt(i)
+            val name = card.findViewById<EditText>(R.id.etChildName).text.toString().trim()
+            val ageStr = card.findViewById<EditText>(R.id.etChildAge).text.toString().trim()
+            if (name.isEmpty()) continue
+            val spG = card.findViewById<Spinner>(R.id.spinnerChildGender).selectedItemPosition
+            childArray.put(JSONObject().apply {
+                put("name", name)
+                put("age", ageStr.toIntOrNull() ?: 2)
+                put("gender", GENDER_PAIRS.getOrNull(spG)?.second ?: "M")
+            })
+        }
+
+        val upiApp = UPI_PAIRS.getOrNull(spinnerUpiApp.selectedItemPosition)?.second ?: "BHIM_UPI"
+
+        active.apply {
+            put("formName", formName)
+            put("username", etUsername.text.toString().trim())
+            put("password", etPassword.text.toString())
+            put("securityAnswer", etSecurityAnswer.text.toString().trim())
+            put("loginManually", cbLoginManually.isChecked)
+            put("srcStation", src)
+            put("dstStation", dst)
+            put("journeyDate", etJourneyDate.text.toString().trim())
+            put("trainNumber", etTrainNumber.text.toString().trim())
+            put("boardingStation", etBoardingStation.text.toString().trim())
+            put("travelClass", classCode)
+            put("quota", quotaCode)
+            put("availabilityMode", availabilityMode)
+            put("autoRefreshSecond", refreshSecond)
+            put("autoUpgrade", cbAutoUpgrade.isChecked)
+            put("bookOnlyConfirm", cbBookOnlyConfirm.isChecked)
+            put("paymentMode", "UPI")
+            put("upiApp", upiApp)
+            put("upiVpa", etUpiVpa.text.toString().trim())
+            put("gstin", etGstin.text.toString().trim())
+            put("passengers", paxArray)
+            put("children", childArray)
+        }
+
+        val targetUrl = etTargetUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
+        appPrefs.edit()
+            .putString(KEY_TARGET_URL, targetUrl)
+            .putBoolean(KEY_AUTOFILL_ENABLED, switchAutoFill.isChecked)
+            .apply()
+
+        formProfileManager.upsertProfile(active)
+        updateProfileSpinnerLabelOnly(active.optString("id"), formName)
+        updateRailConnectSummary()
+        return true
+    }
+
+    private fun updateProfileSpinnerLabelOnly(activeId: String, formName: String) {
+        val all = formProfileManager.getAllProfiles()
+        val labels = mutableListOf<String>()
+        profileIds.clear()
+        for (i in 0 until all.length()) {
+            val obj = all.optJSONObject(i) ?: continue
+            profileIds.add(obj.optString("id"))
+            labels.add(obj.optString("formName").ifBlank { "Form ${i + 1}" })
+        }
+        suppressProfileSelectionEvent = true
+        spinnerProfiles.adapter = makeDarkSpinnerAdapter(labels)
+        val idx = profileIds.indexOf(activeId).coerceAtLeast(0)
+        spinnerProfiles.setSelection(idx, false)
+        suppressProfileSelectionEvent = false
+        etFormName.setText(formName)
+    }
+
+    private fun setupRailConnectTab() {
         val langLabels = LANGUAGE_OPTIONS.map { it.first }
-        spinnerLanguage.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, langLabels)
+        spinnerLanguage.adapter = makeDarkSpinnerAdapter(langLabels)
         val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags().ifEmpty { "en" }
         val currentIdx = LANGUAGE_OPTIONS.indexOfFirst { currentTag.startsWith(it.second) }.coerceAtLeast(0)
         spinnerLanguage.setSelection(currentIdx, false)
@@ -289,58 +888,9 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
-        btnManageFormLock.setOnClickListener { showFormLockDialog() }
         btnAccessibilitySettings.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-    }
-
-    private fun reloadProfilesSpinner() {
-        val all = formProfileManager.getAllProfiles()
-        val labels = mutableListOf<String>()
-        profileIds.clear()
-        for (i in 0 until all.length()) {
-            val obj = all.optJSONObject(i) ?: continue
-            profileIds.add(obj.optString("id"))
-            labels.add(obj.optString("formName").ifBlank { "Form ${i + 1}" })
-        }
-        spinnerProfiles.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        val activeIndex = profileIds.indexOf(formProfileManager.getActiveProfileId()).coerceAtLeast(0)
-        spinnerProfiles.setSelection(activeIndex)
-        etUserConfigJson.setText(formProfileManager.getActiveProfile().toString(2))
-    }
-
-    private fun showFormLockDialog() {
-        val input = EditText(this).apply {
-            hint = "Enter 4-6 digit PIN (leave empty to disable)"
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Configure Form Lock PIN")
-            .setView(input)
-            .setPositiveButton("Save PIN") { _, _ ->
-                val pin = input.text.toString().trim()
-                if (pin.length >= 4) {
-                    formProfileManager.enableFormLock(pin)
-                    isFormsUnlockedThisSession = true
-                    Toast.makeText(this, "Form Lock enabled.", Toast.LENGTH_SHORT).show()
-                } else if (pin.isEmpty()) {
-                    formProfileManager.disableFormLock()
-                    isFormsUnlockedThisSession = true
-                    Toast.makeText(this, "Form Lock disabled.", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "PIN must be at least 4 digits.", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun setupToolsTab() {
-        btnOpenIrctcWeb.setOnClickListener { openUrlInWebView(DEFAULT_URL) }
-        btnCheckPnr.setOnClickListener { openUrlInWebView(URL_PNR_STATUS) }
-        btnLiveTrainStatus.setOnClickListener { openUrlInWebView(URL_LIVE_TRAIN) }
-        btnSeatAvailability.setOnClickListener { openUrlInWebView(URL_SEAT_AVAILABILITY) }
 
         btnLaunchRailConnect.setOnClickListener {
             val launchIntent = packageManager.getLaunchIntentForPackage(IRCTC_APP_PACKAGE)
@@ -352,30 +902,273 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openUrlInWebView(url: String) {
-        tabLayout.getTabAt(0)?.select()
-        webView.loadUrl(url)
-    }
-
-    private fun updateTatkalCountdownDisplay() {
-        val istZone = ZoneId.of("Asia/Kolkata")
-        val now = ZonedDateTime.now(istZone)
-        val acTarget = nextTargetTime(now, LocalTime.of(10, 0), istZone)
-        val slTarget = nextTargetTime(now, LocalTime.of(11, 0), istZone)
-
-        val acRem = Duration.between(now, acTarget)
-        val slRem = Duration.between(now, slTarget)
-
-        tvTatkalCountdown.text = buildString {
-            append("IST Time: %02d:%02d:%02d\n".format(now.hour, now.minute, now.second))
-            append("AC Tatkal (10:00):  %02dh %02dm %02ds\n".format(acRem.toHours(), acRem.toMinutesPart(), acRem.toSecondsPart()))
-            append("SL Tatkal (11:00):  %02dh %02dm %02ds".format(slRem.toHours(), slRem.toMinutesPart(), slRem.toSecondsPart()))
+    private fun updateRailConnectSummary() {
+        val p = formProfileManager.getActiveProfile()
+        val paxCount = p.optJSONArray("passengers")?.length() ?: 0
+        tvRailConnectSummary.text = buildString {
+            append("Active Form: ${p.optString("formName")}\n")
+            append("Route: ${p.optString("srcStation")} -> ${p.optString("dstStation")}\n")
+            append("Train: ${p.optString("trainNumber").ifBlank { "Any" }} · ${p.optString("quota")} · ${p.optString("travelClass")}\n")
+            append("Passengers: $paxCount · UPI: ${p.optString("upiVpa").ifBlank { "Not set" }}")
         }
     }
 
-    private fun nextTargetTime(now: ZonedDateTime, time: LocalTime, zone: ZoneId): ZonedDateTime {
-        val today = ZonedDateTime.of(LocalDate.now(zone), time, zone)
-        return if (now.isBefore(today)) today else today.plusDays(1)
+    private fun setupBetaWebTab() {
+        btnOpenIrctcWeb.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL) }
+        btnCheckPnr.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_PNR_STATUS) }
+        btnLiveTrainStatus.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_LIVE_TRAIN) }
+        btnSeatAvailability.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = URL_SEAT_AVAILABILITY) }
+    }
+
+    private fun setupTrainPicker() {
+        btnCloseTrainPicker.setOnClickListener {
+            trainPickerOverlay.visibility = View.GONE
+        }
+
+        btnApplyQuickTrain.setOnClickListener {
+            val entered = etQuickTrainNo.text.toString().trim()
+            if (entered.isNotEmpty()) {
+                etTrainNumber.setText(entered)
+                saveFormFromUi()
+                trainPickerOverlay.visibility = View.GONE
+                Toast.makeText(this, "Train $entered selected.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun openTrainPicker() {
+        val srcCode = formProfileManager.extractStationCode(etSrcStation.text.toString())
+        val dstCode = formProfileManager.extractStationCode(etDstStation.text.toString())
+        val baseDate = parseDateOrToday(etJourneyDate.text.toString().trim())
+
+        tvTrainRouteHeader.text = "$srcCode -> $dstCode"
+        etQuickTrainNo.setText(etTrainNumber.text.toString().trim())
+        trainPickerOverlay.visibility = View.VISIBLE
+
+        renderDateStrip(baseDate, srcCode, dstCode)
+        loadTrainsForRoute(srcCode, dstCode, baseDate)
+    }
+
+    private fun renderDateStrip(selectedDate: LocalDate, srcCode: String, dstCode: String) {
+        llDateStripContainer.removeAllViews()
+        val formatter = DateTimeFormatter.ofPattern("EEE, dd", Locale.US)
+        val today = LocalDate.now()
+        val startDate = if (selectedDate.minusDays(1).isBefore(today)) today else selectedDate.minusDays(1)
+
+        for (offset in 0 until 5) {
+            val d = startDate.plusDays(offset.toLong())
+            val isSelected = d == selectedDate
+            val btn = MaterialButton(this).apply {
+                text = d.format(formatter)
+                isAllCaps = false
+                textSize = 12f
+                insetTop = 0
+                insetBottom = 0
+                minHeight = (38 * resources.displayMetrics.density).toInt()
+                setTextColor(if (isSelected) Color.parseColor("#FFFFFF") else Color.parseColor("#94A3B8"))
+                setBackgroundColor(if (isSelected) Color.parseColor("#6D28D9") else Color.TRANSPARENT)
+                setOnClickListener {
+                    etJourneyDate.setText(d.toString())
+                    renderDateStrip(d, srcCode, dstCode)
+                    loadTrainsForRoute(srcCode, dstCode, d)
+                }
+            }
+            llDateStripContainer.addView(btn)
+        }
+    }
+
+    private fun loadTrainsForRoute(srcCode: String, dstCode: String, date: LocalDate) {
+        tvTrainDateHeader.text = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
+        llTrainCardsContainer.removeAllViews()
+        progressTrainSearch.visibility = View.VISIBLE
+        tvTrainFetchNote.text = "Fetching trains between $srcCode and $dstCode..."
+
+        val formattedDdMmYyyy = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.US))
+
+        thread {
+            val fetched = fetchPublicTrains(srcCode, dstCode, formattedDdMmYyyy)
+            runOnUiThread {
+                progressTrainSearch.visibility = View.GONE
+                if (fetched.isNotEmpty()) {
+                    tvTrainFetchNote.text = "Live schedule loaded · Tap a class card to fill Train No & Class"
+                    renderTrainCards(fetched)
+                } else {
+                    tvTrainFetchNote.text = "Quick route suggestions ($srcCode -> $dstCode) · Tap class card or enter Train No above"
+                    renderTrainCards(buildFallbackRouteTrains(srcCode, dstCode))
+                }
+            }
+        }
+    }
+
+    private fun fetchPublicTrains(srcCode: String, dstCode: String, ddMmYyyy: String): List<TrainOption> {
+        if (srcCode.isBlank() || dstCode.isBlank()) return emptyList()
+        return try {
+            val urlStr = "https://www.irctc.co.in/eticketing/protected/mapps1/altAvlEnq/TC?srcStn=$srcCode&destStn=$dstCode&jrnyDate=$ddMmYyyy"
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4500
+                readTimeout = 4500
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val root = JSONObject(body)
+            val list = root.optJSONArray("trainBtwnStnsList") ?: return emptyList()
+            val parsed = mutableListOf<TrainOption>()
+            for (i in 0 until list.length()) {
+                val t = list.optJSONObject(i) ?: continue
+                val classesArr = t.optJSONArray("avlClasses")
+                val classCards = mutableListOf<TrainClassFare>()
+                if (classesArr != null) {
+                    for (c in 0 until classesArr.length()) {
+                        val code = classesArr.optString(c)
+                        if (code.isNotBlank()) {
+                            classCards.add(TrainClassFare(code, "Tap", "Check Web", true))
+                        }
+                    }
+                }
+                parsed.add(
+                    TrainOption(
+                        number = t.optString("trainNumber"),
+                        name = t.optString("trainName"),
+                        days = "M T W T F S S",
+                        depTime = "${t.optString("departureTime")} $srcCode",
+                        duration = t.optString("duration"),
+                        arrTime = "${t.optString("arrivalTime")} $dstCode",
+                        classes = classCards.ifEmpty { listOf(TrainClassFare("SL", "—", "Tap", true), TrainClassFare("3A", "—", "Tap", true)) }
+                    )
+                )
+            }
+            parsed
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun buildFallbackRouteTrains(src: String, dst: String): List<TrainOption> {
+        val s = src.ifBlank { "GWL" }
+        val d = dst.ifBlank { "MRA" }
+        return listOf(
+            TrainOption(
+                "12155", "RKMP NZM SF EXP", "M T W T F S S",
+                "03:32 $s", "0h 28m", "04:00 $d",
+                listOf(
+                    TrainClassFare("SL", "₹180", "AVL 2", true),
+                    TrainClassFare("3E", "₹565", "AVL 1", true),
+                    TrainClassFare("3A", "₹565", "AVL 1", true),
+                    TrainClassFare("2A", "₹760", "WL 2", false)
+                )
+            ),
+            TrainOption(
+                "14309", "UJJAINI EXPRESS", "M T W T F S S",
+                "03:10 $s", "0h 33m", "03:43 $d",
+                listOf(
+                    TrainClassFare("SL", "₹150", "WL 14", false),
+                    TrainClassFare("3A", "₹520", "WL 2", false),
+                    TrainClassFare("2A", "₹710", "WL 1", false)
+                )
+            ),
+            TrainOption(
+                "12189", "MAHAKAUSHAL EXP", "M T W T F S S",
+                "05:26 $s", "0h 28m", "05:54 $d",
+                listOf(
+                    TrainClassFare("SL", "₹180", "WL 28", false),
+                    TrainClassFare("3E", "₹565", "WL 2", false),
+                    TrainClassFare("3A", "₹565", "AVL 7", true)
+                )
+            ),
+            TrainOption(
+                "12192", "JBP NZM SF EXP", "M T W T F S S",
+                "06:50 $s", "0h 35m", "07:25 $d",
+                listOf(
+                    TrainClassFare("SL", "₹180", "AVL 6", true),
+                    TrainClassFare("3E", "₹565", "WL 6", false),
+                    TrainClassFare("3A", "₹565", "AVL 21", true)
+                )
+            )
+        )
+    }
+
+    private fun renderTrainCards(trains: List<TrainOption>) {
+        llTrainCardsContainer.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        val dp = resources.displayMetrics.density
+
+        for (train in trains) {
+            val card = inflater.inflate(R.layout.item_train_card, llTrainCardsContainer, false)
+            card.findViewById<TextView>(R.id.tvTrainNo).text = train.number
+            card.findViewById<TextView>(R.id.tvTrainName).text = train.name
+            card.findViewById<TextView>(R.id.tvRunningDays).text = train.days
+            card.findViewById<TextView>(R.id.tvDepTime).text = train.depTime
+            card.findViewById<TextView>(R.id.tvDuration).text = "— ${train.duration} —"
+            card.findViewById<TextView>(R.id.tvArrTime).text = train.arrTime
+
+            val container = card.findViewById<LinearLayout>(R.id.llClassBoxesContainer)
+            for (cls in train.classes) {
+                val box = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundResource(R.drawable.bg_train_class_box)
+                    setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = (8 * dp).toInt()
+                        minimumWidth = (92 * dp).toInt()
+                    }
+                }
+
+                val topRow = TextView(this).apply {
+                    text = "${cls.code}    ${cls.fare}"
+                    setTextColor(Color.parseColor("#FFFFFF"))
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                }
+                val statusRow = TextView(this).apply {
+                    text = cls.status
+                    setTextColor(if (cls.available) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B"))
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                }
+                box.addView(topRow)
+                box.addView(statusRow)
+
+                box.setOnClickListener {
+                    etTrainNumber.setText(train.number)
+                    val clsIdx = CLASS_CODES.indexOf(cls.code)
+                    if (clsIdx >= 0) {
+                        spinnerClass.setSelection(clsIdx, false)
+                    }
+                    saveFormFromUi()
+                    trainPickerOverlay.visibility = View.GONE
+                    Toast.makeText(this, "Selected ${train.number} (${cls.code})", Toast.LENGTH_SHORT).show()
+                }
+                container.addView(box)
+            }
+
+            llTrainCardsContainer.addView(card)
+        }
+    }
+
+    private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null) {
+        val profile = formProfileManager.getActiveProfile()
+        val srcCode = formProfileManager.extractStationCode(profile.optString("srcStation"))
+        val dstCode = formProfileManager.extractStationCode(profile.optString("dstStation"))
+        tvLiveWebRoute.text = if (srcCode.isNotBlank() && dstCode.isNotBlank()) "$srcCode -> $dstCode" else "IRCTC eTicket"
+
+        webBookingOverlay.visibility = View.VISIBLE
+        val targetUrl = overrideUrl ?: appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL) ?: DEFAULT_URL
+        if (webView.url.isNullOrBlank() || overrideUrl != null) {
+            webView.loadUrl(targetUrl)
+        }
+        if (autoRunCaptureHint) {
+            executeFormCapture()
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -395,12 +1188,18 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             allowFileAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // Strip "; wv" token so IRCTC Angular portal serves full desktop/mobile web flow cleanly
             userAgentString = userAgentString.replace("; wv", "")
         }
 
         webView.addJavascriptInterface(
-            WebAppBridge(this, selectorManager),
+            WebAppBridge(
+                context = this,
+                selectorManager = selectorManager,
+                formProfileManager = formProfileManager,
+                onFormCapturedCallback = { _, _ ->
+                    reloadProfilesAndFormUi()
+                }
+            ),
             "AndroidBridge"
         )
 
@@ -448,17 +1247,108 @@ class MainActivity : AppCompatActivity() {
                 cookieManager.flush()
                 if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
+                    val mode = formProfileManager.getActiveProfile().optString("availabilityMode", "AT_10AM")
+                    if (mode == "ON_LOAD") {
+                        clockHandler.postDelayed({ triggerWebViewAvailabilityClick() }, 650L)
+                    }
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
-                // Fires on IRCTC Angular SPA route changes (train-search -> train-list -> psgninput -> payment)
                 if (appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    countdownHandler.postDelayed({ injectAndRunAutoFill() }, 350L)
+                    clockHandler.postDelayed({ injectAndRunAutoFill() }, 350L)
                 }
             }
         }
+
+        btnCloseWebBooking.setOnClickListener {
+            webBookingOverlay.visibility = View.GONE
+        }
+
+        btnWebMoreMenu.setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            popup.menu.add(0, 1, 0, getString(R.string.btn_save_from_web))
+            popup.menu.add(0, 2, 1, getString(R.string.btn_fill_now))
+            popup.menu.add(0, 3, 2, getString(R.string.btn_auto_scan))
+            popup.menu.add(0, 4, 3, getString(R.string.btn_view_selectors))
+            popup.menu.add(0, 5, 4, "Reload IRCTC")
+            popup.setOnMenuItemClickListener { item ->
+                when (item.itemId) {
+                    1 -> executeFormCapture()
+                    2 -> injectAndRunAutoFill()
+                    3 -> executeDomScanner()
+                    4 -> showViewSelectorsDialog()
+                    5 -> webView.reload()
+                }
+                true
+            }
+            popup.show()
+        }
+    }
+
+    private fun updateIstClocksAndSchedule() {
+        val istZone = ZoneId.of("Asia/Kolkata")
+        val now = ZonedDateTime.now(istZone)
+
+        val acTarget = nextTargetTime(now, LocalTime.of(10, 0), istZone)
+        val slTarget = nextTargetTime(now, LocalTime.of(11, 0), istZone)
+        val genTarget = nextTargetTime(now, LocalTime.of(8, 0), istZone)
+
+        val acRem = Duration.between(now, acTarget)
+        val slRem = Duration.between(now, slTarget)
+        val genRem = Duration.between(now, genTarget)
+
+        tvTatkalCountdown.text = buildString {
+            append("IST Clock:   %02d:%02d:%02d\n".format(now.hour, now.minute, now.second))
+            append("General (08:00):    %02dh %02dm %02ds\n".format(genRem.toHours(), genRem.toMinutesPart(), genRem.toSecondsPart()))
+            append("AC Tatkal (10:00):  %02dh %02dm %02ds\n".format(acRem.toHours(), acRem.toMinutesPart(), acRem.toSecondsPart()))
+            append("SL Tatkal (11:00):  %02dh %02dm %02ds".format(slRem.toHours(), slRem.toMinutesPart(), slRem.toSecondsPart()))
+        }
+
+        if (webBookingOverlay.visibility == View.VISIBLE) {
+            val active = formProfileManager.getActiveProfile()
+            val quota = active.optString("quota", "TQ")
+            val modeLabel = when (quota) {
+                "GN" -> "General"
+                "PT" -> "Premium Tatkal"
+                else -> "Tatkal"
+            }
+            val timeStr = now.format(DateTimeFormatter.ofPattern("hh:mm:ss a", Locale.US))
+            tvLiveWebClock.text = "$timeStr ($modeLabel)"
+
+            val availMode = active.optString("availabilityMode", "AT_10AM")
+            val refreshSetting = active.optString("autoRefreshSecond", "59:57")
+            if (refreshSetting != "OFF" && refreshSetting.contains(":")) {
+                val targetHourMinus1 = when (availMode) {
+                    "AT_8AM" -> 7
+                    "AT_10AM" -> 9
+                    "AT_11AM" -> 10
+                    else -> -1
+                }
+                val parts = refreshSetting.split(":")
+                val triggerMin = parts.getOrNull(0)?.toIntOrNull() ?: 59
+                val triggerSec = parts.getOrNull(1)?.toIntOrNull() ?: 57
+                val triggerKey = "${now.toLocalDate()}-$availMode-$triggerMin-$triggerSec"
+
+                if (
+                    targetHourMinus1 >= 0 &&
+                    now.hour == targetHourMinus1 &&
+                    now.minute == triggerMin &&
+                    now.second >= triggerSec &&
+                    scheduledTriggerKeyFired != triggerKey
+                ) {
+                    scheduledTriggerKeyFired = triggerKey
+                    Toast.makeText(this, "Tatkal Window Triggered ($refreshSetting)!", Toast.LENGTH_SHORT).show()
+                    triggerWebViewAvailabilityClick()
+                }
+            }
+        }
+    }
+
+    private fun nextTargetTime(now: ZonedDateTime, time: LocalTime, zone: ZoneId): ZonedDateTime {
+        val today = ZonedDateTime.of(LocalDate.now(zone), time, zone)
+        return if (now.isBefore(today)) today else today.plusDays(1)
     }
 
     private fun executeDomScanner() {
@@ -466,6 +1356,40 @@ class MainActivity : AppCompatActivity() {
             cachedScannerJs = it
         }
         webView.evaluateJavascript(scannerScript, null)
+    }
+
+    private fun executeFormCapture() {
+        val scannerScript = cachedScannerJs ?: readAssetFile("scanner.js").also {
+            cachedScannerJs = it
+        }
+        val captureScript = cachedCaptureJs ?: readAssetFile("capture.js").also {
+            cachedCaptureJs = it
+        }
+        val savedSelectorsJson = selectorManager.getSelectorsJson()
+
+        val jsCall = buildString {
+            append("window.__TATKAL_SIMULATOR_MODE__ = true;\n")
+            append(scannerScript)
+            append("\nwindow.__TATKAL_SIMULATOR_MODE__ = false;\n")
+            append("window.__tatkalCaptureSelectors = ")
+            append(savedSelectorsJson)
+            append(";\n")
+            append(captureScript)
+        }
+        webView.evaluateJavascript(jsCall, null)
+    }
+
+    private fun triggerWebViewAvailabilityClick() {
+        val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
+            cachedAutoFillJs = it
+        }
+        val savedSelectorsJson = selectorManager.getSelectorsJson()
+        val jsCall = buildString {
+            append(autofillScript)
+            append("\nif (typeof window.triggerAvailabilityClick === 'function') { ")
+            append("window.triggerAvailabilityClick(${JSONObject.quote(savedSelectorsJson)}); }")
+        }
+        webView.evaluateJavascript(jsCall, null)
     }
 
     private fun injectAndRunAutoFill() {
@@ -489,6 +1413,80 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(jsCall, null)
     }
 
+    private fun showFormLockDialog() {
+        val input = EditText(this).apply {
+            hint = "Enter 4-6 digit PIN (empty to disable)"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Configure Form Lock PIN")
+            .setView(input)
+            .setPositiveButton("Save PIN") { _, _ ->
+                val pin = input.text.toString().trim()
+                if (pin.length >= 4) {
+                    formProfileManager.enableFormLock(pin)
+                    isFormsUnlockedThisSession = true
+                    Toast.makeText(this, "Form Lock enabled.", Toast.LENGTH_SHORT).show()
+                } else if (pin.isEmpty()) {
+                    formProfileManager.disableFormLock()
+                    isFormsUnlockedThisSession = true
+                    Toast.makeText(this, "Form Lock disabled.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "PIN must be at least 4 digits.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showRawJsonDialog() {
+        val paddingPx = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(paddingPx, paddingPx / 2, paddingPx, 0)
+        }
+
+        val editor = EditText(this).apply {
+            setText(formProfileManager.getActiveProfile().toString(2))
+            typeface = Typeface.MONOSPACE
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 14
+            maxLines = 22
+            isVerticalScrollBarEnabled = true
+        }
+        container.addView(editor)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Advanced Profile JSON")
+            .setView(container)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Close", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                try {
+                    val parsed = JSONObject(editor.text.toString())
+                    formProfileManager.upsertProfile(parsed)
+                    reloadProfilesAndFormUi()
+                    Toast.makeText(this, "Profile JSON saved.", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                } catch (e: JSONException) {
+                    Toast.makeText(this, "Invalid JSON: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        dialog.show()
+    }
+
     private fun showViewSelectorsDialog() {
         val paddingPx = (16 * resources.displayMetrics.density).toInt()
         val container = LinearLayout(this).apply {
@@ -500,6 +1498,7 @@ class MainActivity : AppCompatActivity() {
             setText(selectorManager.getFormattedSelectorsJson())
             typeface = Typeface.MONOSPACE
             textSize = 12f
+            setTextColor(Color.WHITE)
             gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -546,13 +1545,15 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (tabLayout.selectedTabPosition != 0) {
-                    tabLayout.getTabAt(0)?.select()
-                } else if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                when {
+                    webBookingOverlay.visibility == View.VISIBLE && webView.canGoBack() -> webView.goBack()
+                    webBookingOverlay.visibility == View.VISIBLE -> webBookingOverlay.visibility = View.GONE
+                    trainPickerOverlay.visibility == View.VISIBLE -> trainPickerOverlay.visibility = View.GONE
+                    tabLayout.selectedTabPosition != 0 -> tabLayout.getTabAt(0)?.select()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
         })

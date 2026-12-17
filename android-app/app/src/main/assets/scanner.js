@@ -36,8 +36,8 @@
     if (rect.width > 0 && rect.height > 0) return true;
     if (el.getClientRects().length > 0) return true;
 
-    // Custom Angular component hosts (p-dropdown, p-autocomplete) default to display:inline
-    if (tag === "p-dropdown" || tag === "p-autocomplete") {
+    // Custom Angular component hosts (p-dropdown, p-autocomplete, p-calendar) default to display:inline
+    if (tag === "p-dropdown" || tag === "p-autocomplete" || tag === "p-calendar") {
       var child = el.querySelector("input, select, div, span");
       if (child) {
         var childRect = child.getBoundingClientRect();
@@ -70,7 +70,7 @@
    * 5) Semantic #id (strictly ignoring /^(pr_id_|mat-input-|ng-)/i)
    */
   function generateStableSelector(el) {
-    var wrapper = el.closest ? el.closest("p-dropdown, p-autocomplete") : null;
+    var wrapper = el.closest ? el.closest("p-dropdown, p-autocomplete, p-calendar") : null;
     var primary = el;
 
     // 1. [formcontrolname="..."]
@@ -183,7 +183,7 @@
       }
     }
 
-    var wrapper = el.closest ? el.closest("p-dropdown, p-autocomplete") : null;
+    var wrapper = el.closest ? el.closest("p-dropdown, p-autocomplete, p-calendar") : null;
     if (wrapper) {
       for (var j = 0; j < attrs.length; j++) {
         var wv = getAttrCaseInsensitive(wrapper, attrs[j]);
@@ -206,8 +206,14 @@
     var isButton = tag === "button" || inputType === "submit" || inputType === "button";
 
     if (isButton) {
+      if (/(add\s*infant|add\s*child|\+\s*add\s*infant)/i.test(signal)) {
+        return "add_child_btn";
+      }
       if (/(add\s*passenger|\+\s*add\s*passenger|add\s*psgn)/i.test(signal) && !/infant/i.test(signal)) {
         return "add_psgn_btn";
+      }
+      if (/(search\s*trains|availability|find\s*trains|check\s*availability)/i.test(signal)) {
+        return "search_trains_btn";
       }
       if (/(pay\s*&\s*book|make\s*payment|proceed\s*to\s*pay|verify\s*and\s*pay|\bpay\s*now\b|\bpay\b)/i.test(signal)) {
         return "pay_btn";
@@ -250,6 +256,18 @@
       return "upi_vpa";
     }
 
+    if (/(infant\s*name|child\s*name|infantname|childname)/i.test(signal)) {
+      return "child_name";
+    }
+
+    if (/(infant\s*age|child\s*age|infantage|childage)/i.test(signal)) {
+      return "child_age";
+    }
+
+    if (/(infant\s*gender|child\s*gender|infantgender|childgender)/i.test(signal)) {
+      return "child_gender";
+    }
+
     if (/(passenger\s*name|psgnname|psgn\s*name|pax\s*name)/i.test(signal)) {
       return "psgn_name";
     }
@@ -268,6 +286,14 @@
 
     if (/(meal|food\s*choice|catering|veg\s*\/\s*non)/i.test(signal)) {
       return "psgn_meal";
+    }
+
+    if (/(nationality|country)/i.test(signal)) {
+      return "psgn_nationality";
+    }
+
+    if (/(boarding\s*station|boarding\s*stn|boardingstation)/i.test(signal)) {
+      return "boarding_station";
     }
 
     if (/(train\s*number|train\s*no|trainno)/i.test(signal)) {
@@ -309,7 +335,7 @@
   function scanAngularDom(rootElement) {
     var doc = (rootElement && rootElement.ownerDocument) || document;
     var scope = rootElement || doc;
-    var candidates = scope.querySelectorAll("input, select, p-dropdown, p-autocomplete, button");
+    var candidates = scope.querySelectorAll("input, select, p-dropdown, p-autocomplete, p-calendar, button");
 
     var detectedMap = {};
     var trace = [];
@@ -319,8 +345,8 @@
       var el = candidates[i];
       if (seenElements.has(el)) continue;
 
-      // If this <input> sits inside a p-autocomplete or p-dropdown, coordinate with host
-      var host = el.closest ? el.closest("p-dropdown, p-autocomplete") : null;
+      // If this <input> sits inside a PrimeNG host, coordinate with host
+      var host = el.closest ? el.closest("p-dropdown, p-autocomplete, p-calendar") : null;
       if (host && host !== el && seenElements.has(host)) {
         continue;
       }

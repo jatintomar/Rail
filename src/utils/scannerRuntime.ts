@@ -1,5 +1,7 @@
 import scannerJs from '../../android-app/app/src/main/assets/scanner.js?raw';
 import autofillJs from '../../android-app/app/src/main/assets/autofill.js?raw';
+import captureJs from '../../android-app/app/src/main/assets/capture.js?raw';
+import { BookingFormProfile } from '../data/androidFiles';
 
 export interface ScanTraceItem {
   key: string;
@@ -20,6 +22,12 @@ export interface AutoFillReport {
   skippedKeys: string[];
 }
 
+export interface CaptureResult {
+  capturedData: Partial<BookingFormProfile>;
+  capturedCount: number;
+  capturedKeys: string[];
+}
+
 declare global {
   interface Window {
     __TATKAL_SIMULATOR_MODE__?: boolean;
@@ -29,20 +37,32 @@ declare global {
       savedSelectorsInput: unknown,
       rootScope?: HTMLElement
     ) => AutoFillReport;
+    captureFormFromDom?: (
+      savedSelectorsInput: unknown,
+      rootScope?: HTMLElement
+    ) => CaptureResult;
+    triggerAvailabilityClick?: (
+      savedSelectorsInput: unknown,
+      rootScope?: HTMLElement
+    ) => boolean;
   }
 }
 
 let scriptsBootstrapped = false;
 
 function ensureScriptsLoaded(): void {
-  if (scriptsBootstrapped && window.scanAngularDom && window.runAutoFill) {
+  if (
+    scriptsBootstrapped &&
+    window.scanAngularDom &&
+    window.runAutoFill &&
+    window.captureFormFromDom
+  ) {
     return;
   }
   window.__TATKAL_SIMULATOR_MODE__ = true;
-  const runScannerInit = new Function(scannerJs);
-  runScannerInit();
-  const runAutoFillInit = new Function(autofillJs);
-  runAutoFillInit();
+  new Function(scannerJs)();
+  new Function(autofillJs)();
+  new Function(captureJs)();
   scriptsBootstrapped = true;
 }
 
@@ -64,4 +84,15 @@ export function executeSimulatorAutoFill(
     return { filledFields: [], clickedActions: [], skippedKeys: [] };
   }
   return window.runAutoFill(userConfig, selectors, container);
+}
+
+export function executeSimulatorCapture(
+  container: HTMLElement,
+  selectors: Record<string, string>
+): CaptureResult {
+  ensureScriptsLoaded();
+  if (!window.captureFormFromDom) {
+    return { capturedData: {}, capturedCount: 0, capturedKeys: [] };
+  }
+  return window.captureFormFromDom(selectors, container);
 }

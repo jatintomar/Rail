@@ -10,6 +10,11 @@ export interface LocaleBundle {
   navCode: string;
   autoScan: string;
   viewSelectors: string;
+  saveFromWeb: string;
+  bookNow: string;
+  tabWebsite: string;
+  tabRailConnect: string;
+  tabBetaWeb: string;
   tabWebView: string;
   tabForms: string;
   tabTools: string;
@@ -26,6 +31,11 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     navCode: 'Code Studio',
     autoScan: 'Auto-Scan',
     viewSelectors: 'View Selectors',
+    saveFromWeb: 'Save from Website',
+    bookNow: 'Book Now',
+    tabWebsite: 'WEBSITE',
+    tabRailConnect: 'RAILCONNECT',
+    tabBetaWeb: 'BETA WEB',
     tabWebView: 'WebView',
     tabForms: 'Saved Forms',
     tabTools: 'Rail Tools',
@@ -40,6 +50,11 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     navCode: 'कोड स्टूडियो',
     autoScan: 'ऑटो-स्कैन',
     viewSelectors: 'सेलेक्टर्स देखें',
+    saveFromWeb: 'वेबसाइट से सहेजें',
+    bookNow: 'अभी बुक करें',
+    tabWebsite: 'वेबसाइट',
+    tabRailConnect: 'रेल कनेक्ट',
+    tabBetaWeb: 'बीटा वेब',
     tabWebView: 'वेबव्यू',
     tabForms: 'सहेजे फ़ॉर्म',
     tabTools: 'रेल टूल्स',
@@ -54,6 +69,11 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     navCode: 'કોડ સ્ટુડિયો',
     autoScan: 'ઓટો-સ્કેન',
     viewSelectors: 'સિલેક્ટર્સ જુઓ',
+    saveFromWeb: 'વેબસાઇટથી સાચવો',
+    bookNow: 'હમણાં બુક કરો',
+    tabWebsite: 'વેબસાઇટ',
+    tabRailConnect: 'રેલ કનેક્ટ',
+    tabBetaWeb: 'બીટા વેબ',
     tabWebView: 'વેબવ્યૂ',
     tabForms: 'સાચવેલા ફોર્મ',
     tabTools: 'રેલ ટૂલ્સ',
@@ -68,6 +88,11 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     navCode: 'कोड स्टुडिओ',
     autoScan: 'ऑटो-स्कॅन',
     viewSelectors: 'सिलेक्टर्स पहा',
+    saveFromWeb: 'वेबसाइटवरून जतन करा',
+    bookNow: 'आत्ता बुक करा',
+    tabWebsite: 'वेबसाइट',
+    tabRailConnect: 'रेल कनेक्ट',
+    tabBetaWeb: 'बीटा वेब',
     tabWebView: 'वेबव्ह्यू',
     tabForms: 'जतन फॉर्म',
     tabTools: 'रेल्वे टूल्स',
@@ -82,6 +107,11 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     navCode: 'কোড স্টুডিও',
     autoScan: 'অটো-স্ক্যান',
     viewSelectors: 'সিলেক্টর দেখুন',
+    saveFromWeb: 'ওয়েবসাইট থেকে সেভ',
+    bookNow: 'বুক করুন',
+    tabWebsite: 'ওয়েবসাইট',
+    tabRailConnect: 'রেলকানেক্ট',
+    tabBetaWeb: 'বিটা ওয়েব',
     tabWebView: 'ওয়েবভিউ',
     tabForms: 'সংরক্ষিত ফর্ম',
     tabTools: 'রেল টুলস',

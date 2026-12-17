@@ -176,6 +176,75 @@ export default function App() {
     return entries.length;
   }, []);
 
+  const handleCaptureProfileFields = useCallback(
+    (captured: Partial<BookingFormProfile>): number => {
+      let updatedCount = 0;
+      setProfiles((prev) =>
+        prev.map((profile) => {
+          if (profile.id !== activeProfile.id) return profile;
+          const next = { ...profile };
+          const stringKeys = [
+            'username',
+            'password',
+            'securityAnswer',
+            'srcStation',
+            'dstStation',
+            'boardingStation',
+            'journeyDate',
+            'trainNumber',
+            'quota',
+            'travelClass',
+            'gstin',
+            'upiApp',
+            'upiVpa',
+          ] as const;
+
+          for (const key of stringKeys) {
+            const val = captured[key];
+            if (typeof val === 'string' && val.trim().length > 0) {
+              next[key] = val.trim();
+              updatedCount++;
+            }
+          }
+          if (typeof captured.autoUpgrade === 'boolean') {
+            next.autoUpgrade = captured.autoUpgrade;
+            updatedCount++;
+          }
+          if (typeof captured.bookOnlyConfirm === 'boolean') {
+            next.bookOnlyConfirm = captured.bookOnlyConfirm;
+            updatedCount++;
+          }
+          if (Array.isArray(captured.passengers) && captured.passengers.length > 0) {
+            next.passengers = captured.passengers.map((p, idx) => ({
+              ...(profile.passengers[idx] || {}),
+              name: p.name || profile.passengers[idx]?.name || '',
+              age: typeof p.age === 'number' && p.age > 0 ? p.age : profile.passengers[idx]?.age || 25,
+              gender: p.gender || profile.passengers[idx]?.gender || 'M',
+              berth: p.berth || profile.passengers[idx]?.berth || 'LB',
+              meal: p.meal || profile.passengers[idx]?.meal || 'V',
+              nationality: p.nationality || profile.passengers[idx]?.nationality || 'India',
+              optBerth: profile.passengers[idx]?.optBerth ?? true,
+              concession: profile.passengers[idx]?.concession || 'NO',
+              bedRoll: profile.passengers[idx]?.bedRoll ?? false,
+            }));
+            updatedCount += captured.passengers.length;
+          }
+          if (Array.isArray(captured.children) && captured.children.length > 0) {
+            next.children = captured.children.map((c) => ({
+              name: c.name || '',
+              age: typeof c.age === 'number' ? c.age : 2,
+              gender: c.gender || 'M',
+            }));
+            updatedCount += captured.children.length;
+          }
+          return next;
+        })
+      );
+      return updatedCount;
+    },
+    [activeProfile.id]
+  );
+
   const handleSaveRawSelectors = useCallback(
     (updated: Record<string, string>) => {
       setSelectors(updated);
@@ -228,6 +297,15 @@ export default function App() {
     [pinHash, showToast]
   );
 
+  const handleUpdateActiveProfileQuick = useCallback(
+    (patch: Partial<BookingFormProfile>) => {
+      setProfiles((prev) =>
+        prev.map((p) => (p.id === activeProfile.id ? { ...p, ...patch } : p))
+      );
+    },
+    [activeProfile.id]
+  );
+
   const handleDownloadZip = useCallback(() => {
     const entries = ANDROID_FILES.map((file) => ({
       path: file.relativePath,
@@ -239,9 +317,9 @@ export default function App() {
   }, [showToast]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[#0B0B14] text-slate-100">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-30 border-b border-violet-950/70 bg-[#121220]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-6 py-3.5">
           <a
             href="#simulator"
@@ -249,7 +327,7 @@ export default function App() {
               e.preventDefault();
               setActiveTab('simulator');
             }}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
           >
             TatkalAuto Studio
           </a>
@@ -260,8 +338,8 @@ export default function App() {
               onClick={() => setActiveTab('simulator')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'simulator'
-                  ? 'border-blue-600 text-slate-900'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-violet-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-100'
               }`}
             >
               {locale.navSimulator}
@@ -271,8 +349,8 @@ export default function App() {
               onClick={() => setActiveTab('forms')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'forms'
-                  ? 'border-blue-600 text-slate-900'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-violet-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-100'
               }`}
             >
               {locale.navForms}
@@ -282,8 +360,8 @@ export default function App() {
               onClick={() => setActiveTab('tools')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'tools'
-                  ? 'border-blue-600 text-slate-900'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-violet-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-100'
               }`}
             >
               {locale.navTools}
@@ -293,8 +371,8 @@ export default function App() {
               onClick={() => setActiveTab('code')}
               className={`border-b-2 py-1 transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'code'
-                  ? 'border-blue-600 text-slate-900'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  ? 'border-violet-500 text-white'
+                  : 'border-transparent text-slate-400 hover:text-slate-100'
               }`}
             >
               {locale.navCode}
@@ -305,7 +383,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleDownloadZip}
-              className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-violet-500 whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" />
               Download ZIP
@@ -318,19 +396,22 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-6 py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 text-balance">
-              {activeTab === 'simulator' && 'One-Click Angular DOM Scanner & Auto-Fill Simulator'}
-              {activeTab === 'forms' && 'Encrypted Booking Forms & PIN Lock'}
-              {activeTab === 'tools' && 'Tatkal Countdown, Rail Utilities & Accessibility Helper'}
-              {activeTab === 'code' && 'Complete Android Studio Upgrade Files'}
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white text-balance">
+              {activeTab === 'simulator' &&
+                'Dark Obsidian Cockpit, IRCTC eTicket Auto-Fill & Website Capture'}
+              {activeTab === 'forms' && 'Encrypted Booking Forms & Form Lock PIN'}
+              {activeTab === 'tools' && '8AM / 10AM / 11AM IST Timer & Rail Connect Helper'}
+              {activeTab === 'code' && 'Complete Android Studio Dark Theme Upgrade Files'}
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Package <span className="font-mono text-slate-800">com.tatkal.auto</span> · AES-256 Encrypted Forms · Rail Connect Accessibility · 5 Languages
+            <p className="mt-1 text-sm text-slate-400">
+              Package <span className="font-mono text-violet-300">com.tatkal.auto</span> · Target{' '}
+              <span className="font-mono text-slate-300">irctc.co.in/eticket/train-search</span> ·
+              AES-256 Encrypted · Unrestricted Access
             </p>
           </div>
 
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5">
-            <Globe className="h-3.5 w-3.5 text-slate-500" />
+          <div className="flex items-center gap-2 rounded-lg border border-violet-900/60 bg-[#141422] px-3 py-1.5">
+            <Globe className="h-3.5 w-3.5 text-violet-400" />
             <label htmlFor="studio-locale" className="sr-only">
               Language
             </label>
@@ -338,10 +419,10 @@ export default function App() {
               id="studio-locale"
               value={localeCode}
               onChange={(e) => setLocaleCode(e.target.value as AppLocale)}
-              className="bg-transparent text-xs font-medium text-slate-800 focus:outline-none"
+              className="bg-transparent text-xs font-medium text-slate-100 focus:outline-none"
             >
               {Object.values(LOCALE_BUNDLES).map((b) => (
-                <option key={b.code} value={b.code}>
+                <option key={b.code} value={b.code} className="bg-[#141422] text-slate-100">
                   {b.nativeName}
                 </option>
               ))}
@@ -358,8 +439,10 @@ export default function App() {
             locale={locale}
             autoFillOnLoad={autoFillOnLoad}
             onSelectProfile={setActiveProfileId}
+            onUpdateActiveProfile={handleUpdateActiveProfileQuick}
             onToggleAutoFillOnLoad={setAutoFillOnLoad}
             onSelectorsMerged={handleMergeSelectors}
+            onFormCaptured={handleCaptureProfileFields}
             onOpenViewSelectors={() => setIsViewSelectorsOpen(true)}
             onToast={showToast}
           />
@@ -405,7 +488,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-xs font-medium text-white shadow-lg"
+          className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-violet-500/50 bg-[#1B1633] px-5 py-2.5 text-xs font-medium text-white shadow-xl"
         >
           {toastMessage}
         </div>

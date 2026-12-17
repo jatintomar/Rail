@@ -5,6 +5,23 @@ import formProfileManagerKt from '../../android-app/app/src/main/java/com/tatkal
 import tatkalAccessibilityServiceKt from '../../android-app/app/src/main/java/com/tatkal/auto/TatkalAccessibilityService.kt?raw';
 import mainActivityKt from '../../android-app/app/src/main/java/com/tatkal/auto/MainActivity.kt?raw';
 import activityMainXml from '../../android-app/app/src/main/res/layout/activity_main.xml?raw';
+import itemPassengerRowXml from '../../android-app/app/src/main/res/layout/item_passenger_row.xml?raw';
+import itemChildRowXml from '../../android-app/app/src/main/res/layout/item_child_row.xml?raw';
+import itemTrainCardXml from '../../android-app/app/src/main/res/layout/item_train_card.xml?raw';
+import spinnerItemDarkThemeXml from '../../android-app/app/src/main/res/layout/spinner_item_dark_theme.xml?raw';
+import spinnerDropdownDarkXml from '../../android-app/app/src/main/res/layout/spinner_dropdown_dark.xml?raw';
+import bgDarkCardXml from '../../android-app/app/src/main/res/drawable/bg_dark_card.xml?raw';
+import bgDarkInputXml from '../../android-app/app/src/main/res/drawable/bg_dark_input.xml?raw';
+import bgVioletButtonXml from '../../android-app/app/src/main/res/drawable/bg_violet_button.xml?raw';
+import bgTrainClassBoxXml from '../../android-app/app/src/main/res/drawable/bg_train_class_box.xml?raw';
+import icEyeXml from '../../android-app/app/src/main/res/drawable/ic_eye.xml?raw';
+import icSaveXml from '../../android-app/app/src/main/res/drawable/ic_save.xml?raw';
+import icLockXml from '../../android-app/app/src/main/res/drawable/ic_lock.xml?raw';
+import icSwapVertXml from '../../android-app/app/src/main/res/drawable/ic_swap_vert.xml?raw';
+import icSearchXml from '../../android-app/app/src/main/res/drawable/ic_search.xml?raw';
+import icCalendarXml from '../../android-app/app/src/main/res/drawable/ic_calendar.xml?raw';
+import icBackXml from '../../android-app/app/src/main/res/drawable/ic_back.xml?raw';
+import icMoreVertXml from '../../android-app/app/src/main/res/drawable/ic_more_vert.xml?raw';
 import accessibilityServiceXml from '../../android-app/app/src/main/res/xml/accessibility_service_config.xml?raw';
 import androidManifestXml from '../../android-app/app/src/main/AndroidManifest.xml?raw';
 import stringsEnXml from '../../android-app/app/src/main/res/values/strings.xml?raw';
@@ -14,6 +31,7 @@ import stringsMrXml from '../../android-app/app/src/main/res/values-mr/strings.x
 import stringsBnXml from '../../android-app/app/src/main/res/values-bn/strings.xml?raw';
 import scannerJs from '../../android-app/app/src/main/assets/scanner.js?raw';
 import autofillJs from '../../android-app/app/src/main/assets/autofill.js?raw';
+import captureJs from '../../android-app/app/src/main/assets/capture.js?raw';
 import settingsGradleKts from '../../android-app/settings.gradle.kts?raw';
 import rootBuildGradleKts from '../../android-app/build.gradle.kts?raw';
 import appBuildGradleKts from '../../android-app/app/build.gradle.kts?raw';
@@ -34,6 +52,22 @@ export interface AndroidSourceFile {
 
 export const ANDROID_FILES: AndroidSourceFile[] = [
   {
+    id: 'main-activity',
+    fileName: 'MainActivity.kt',
+    relativePath: 'app/src/main/java/com/tatkal/auto/MainActivity.kt',
+    language: 'kotlin',
+    summary: 'Dark Obsidian UI, 8AM/10AM/11AM auto-refresh engine, native train picker, live IST WebView, and Save-from-Website capture.',
+    content: mainActivityKt,
+  },
+  {
+    id: 'form-profile-manager',
+    fileName: 'FormProfileManager.kt',
+    relativePath: 'app/src/main/java/com/tatkal/auto/FormProfileManager.kt',
+    language: 'kotlin',
+    summary: 'AES-256 encrypted multi-form booking profiles with Passenger+Child rows, timing triggers, and website field merge.',
+    content: formProfileManagerKt,
+  },
+  {
     id: 'selector-manager',
     fileName: 'SelectorManager.kt',
     relativePath: 'app/src/main/java/com/tatkal/auto/SelectorManager.kt',
@@ -42,28 +76,20 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     content: selectorManagerKt,
   },
   {
+    id: 'webapp-bridge',
+    fileName: 'WebAppBridge.kt',
+    relativePath: 'app/src/main/java/com/tatkal/auto/WebAppBridge.kt',
+    language: 'kotlin',
+    summary: 'Exposes window.AndroidBridge.onSelectorsScanned() & onFormCaptured() with UI-thread Toast notifications.',
+    content: webAppBridgeKt,
+  },
+  {
     id: 'crypto-manager',
     fileName: 'CryptoManager.kt',
     relativePath: 'app/src/main/java/com/tatkal/auto/CryptoManager.kt',
     language: 'kotlin',
     summary: 'Android Keystore AES-256-GCM encryption and salted SHA-256 PIN verification for Form Lock.',
     content: cryptoManagerKt,
-  },
-  {
-    id: 'form-profile-manager',
-    fileName: 'FormProfileManager.kt',
-    relativePath: 'app/src/main/java/com/tatkal/auto/FormProfileManager.kt',
-    language: 'kotlin',
-    summary: 'Encrypted multi-form booking profiles (Quota, Class, Train, GST, UPI, Meals) and PIN lock state.',
-    content: formProfileManagerKt,
-  },
-  {
-    id: 'webapp-bridge',
-    fileName: 'WebAppBridge.kt',
-    relativePath: 'app/src/main/java/com/tatkal/auto/WebAppBridge.kt',
-    language: 'kotlin',
-    summary: 'Exposes window.AndroidBridge.onSelectorsScanned() and dispatches UI-thread Toast confirmations.',
-    content: webAppBridgeKt,
   },
   {
     id: 'accessibility-service',
@@ -78,7 +104,7 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     fileName: 'scanner.js',
     relativePath: 'app/src/main/assets/scanner.js',
     language: 'javascript',
-    summary: '5-tier heuristic Angular DOM scanner filtering auto-generated IDs and mapping 21 logical keys.',
+    summary: '5-tier heuristic Angular/PrimeNG DOM scanner filtering auto-generated IDs across p-autocomplete/p-dropdown/p-calendar.',
     content: scannerJs,
   },
   {
@@ -86,24 +112,160 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     fileName: 'autofill.js',
     relativePath: 'app/src/main/assets/autofill.js',
     language: 'javascript',
-    summary: 'Stateless auto-fill reading savedSelectorsJson dynamically with multi-passenger row expansion.',
+    summary: 'Dynamic auto-fill with multi-passenger + child expansion, loginManually guard, DD/MM/YYYY date formatting, and timed availability trigger.',
     content: autofillJs,
   },
   {
-    id: 'main-activity',
-    fileName: 'MainActivity.kt',
-    relativePath: 'app/src/main/java/com/tatkal/auto/MainActivity.kt',
-    language: 'kotlin',
-    summary: 'Hosts WebView, Encrypted Saved Forms, PIN Lock, IST Tatkal countdown, Rail Tools, and 5-language locales.',
-    content: mainActivityKt,
+    id: 'capture-js',
+    fileName: 'capture.js',
+    relativePath: 'app/src/main/assets/capture.js',
+    language: 'javascript',
+    summary: 'Reads live inputs typed on IRCTC website back into active encrypted form via AndroidBridge.onFormCaptured.',
+    content: captureJs,
   },
   {
     id: 'activity-main-xml',
     fileName: 'activity_main.xml',
     relativePath: 'app/src/main/res/layout/activity_main.xml',
     language: 'xml',
-    summary: 'MaterialToolbar with Auto-Scan & View Selectors, 3-tab layout, Form Lock gate, and Rail Tools.',
+    summary: 'Dark obsidian 3-tab cockpit (WEBSITE, RAILCONNECT, BETA WEB), sticky Book Now bar, Train Picker overlay, and live IST WebView overlay.',
     content: activityMainXml,
+  },
+  {
+    id: 'item-passenger-row',
+    fileName: 'item_passenger_row.xml',
+    relativePath: 'app/src/main/res/layout/item_passenger_row.xml',
+    language: 'xml',
+    summary: 'Dark passenger card with Opt Berth, Gender, Berth Preference, Meal, Concession, Bed Roll, and Nationality.',
+    content: itemPassengerRowXml,
+  },
+  {
+    id: 'item-child-row',
+    fileName: 'item_child_row.xml',
+    relativePath: 'app/src/main/res/layout/item_child_row.xml',
+    language: 'xml',
+    summary: 'Dark child passenger card (Name, Age, Gender).',
+    content: itemChildRowXml,
+  },
+  {
+    id: 'item-train-card',
+    fileName: 'item_train_card.xml',
+    relativePath: 'app/src/main/res/layout/item_train_card.xml',
+    language: 'xml',
+    summary: 'Native train search result card with running days, timings, and tappable class fare badges.',
+    content: itemTrainCardXml,
+  },
+  {
+    id: 'spinner-item-dark',
+    fileName: 'spinner_item_dark_theme.xml',
+    relativePath: 'app/src/main/res/layout/spinner_item_dark_theme.xml',
+    language: 'xml',
+    summary: 'High-contrast spinner display item for dark theme inputs.',
+    content: spinnerItemDarkThemeXml,
+  },
+  {
+    id: 'spinner-dropdown-dark',
+    fileName: 'spinner_dropdown_dark.xml',
+    relativePath: 'app/src/main/res/layout/spinner_dropdown_dark.xml',
+    language: 'xml',
+    summary: 'Dark dropdown list row for class, quota, and form selectors.',
+    content: spinnerDropdownDarkXml,
+  },
+  {
+    id: 'bg-dark-card',
+    fileName: 'drawable/bg_dark_card.xml',
+    relativePath: 'app/src/main/res/drawable/bg_dark_card.xml',
+    language: 'xml',
+    summary: 'Dark obsidian card container with violet hairline border.',
+    content: bgDarkCardXml,
+  },
+  {
+    id: 'bg-dark-input',
+    fileName: 'drawable/bg_dark_input.xml',
+    relativePath: 'app/src/main/res/drawable/bg_dark_input.xml',
+    language: 'xml',
+    summary: 'Rounded dark input background.',
+    content: bgDarkInputXml,
+  },
+  {
+    id: 'bg-violet-button',
+    fileName: 'drawable/bg_violet_button.xml',
+    relativePath: 'app/src/main/res/drawable/bg_violet_button.xml',
+    language: 'xml',
+    summary: 'Primary violet gradient Book Now CTA background.',
+    content: bgVioletButtonXml,
+  },
+  {
+    id: 'bg-train-class-box',
+    fileName: 'drawable/bg_train_class_box.xml',
+    relativePath: 'app/src/main/res/drawable/bg_train_class_box.xml',
+    language: 'xml',
+    summary: 'Train class fare box border styling.',
+    content: bgTrainClassBoxXml,
+  },
+  {
+    id: 'ic-eye',
+    fileName: 'drawable/ic_eye.xml',
+    relativePath: 'app/src/main/res/drawable/ic_eye.xml',
+    language: 'xml',
+    summary: 'Toolbar inspector icon.',
+    content: icEyeXml,
+  },
+  {
+    id: 'ic-save',
+    fileName: 'drawable/ic_save.xml',
+    relativePath: 'app/src/main/res/drawable/ic_save.xml',
+    language: 'xml',
+    summary: 'Toolbar save form icon.',
+    content: icSaveXml,
+  },
+  {
+    id: 'ic-lock',
+    fileName: 'drawable/ic_lock.xml',
+    relativePath: 'app/src/main/res/drawable/ic_lock.xml',
+    language: 'xml',
+    summary: 'Toolbar PIN lock icon.',
+    content: icLockXml,
+  },
+  {
+    id: 'ic-swap-vert',
+    fileName: 'drawable/ic_swap_vert.xml',
+    relativePath: 'app/src/main/res/drawable/ic_swap_vert.xml',
+    language: 'xml',
+    summary: 'Station swap icon.',
+    content: icSwapVertXml,
+  },
+  {
+    id: 'ic-search',
+    fileName: 'drawable/ic_search.xml',
+    relativePath: 'app/src/main/res/drawable/ic_search.xml',
+    language: 'xml',
+    summary: 'Train search button icon.',
+    content: icSearchXml,
+  },
+  {
+    id: 'ic-calendar',
+    fileName: 'drawable/ic_calendar.xml',
+    relativePath: 'app/src/main/res/drawable/ic_calendar.xml',
+    language: 'xml',
+    summary: 'Journey date picker icon.',
+    content: icCalendarXml,
+  },
+  {
+    id: 'ic-back',
+    fileName: 'drawable/ic_back.xml',
+    relativePath: 'app/src/main/res/drawable/ic_back.xml',
+    language: 'xml',
+    summary: 'Overlay back arrow icon.',
+    content: icBackXml,
+  },
+  {
+    id: 'ic-more-vert',
+    fileName: 'drawable/ic_more_vert.xml',
+    relativePath: 'app/src/main/res/drawable/ic_more_vert.xml',
+    language: 'xml',
+    summary: 'WebView overflow menu icon.',
+    content: icMoreVertXml,
   },
   {
     id: 'accessibility-config-xml',
@@ -118,7 +280,7 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     fileName: 'AndroidManifest.xml',
     relativePath: 'app/src/main/AndroidManifest.xml',
     language: 'xml',
-    summary: 'Declares MainActivity, TatkalAccessibilityService binding, and network permissions.',
+    summary: 'Declares MainActivity (Dark Theme), TatkalAccessibilityService binding, and network permissions.',
     content: androidManifestXml,
   },
   {
@@ -237,14 +399,21 @@ export const DEFAULT_SELECTORS: Record<string, string> = {
   dst_station: '[formcontrolname="destination"]',
   journey_date: '[formcontrolname="jDate"]',
   train_no: '[formcontrolname="trainNumber"]',
+  boarding_station: '[formcontrolname="boardingStation"]',
   quota_select: '[formcontrolname="journeyQuota"]',
   class_select: '[formcontrolname="journeyClass"]',
+  search_trains_btn: 'button[type="submit"]',
   psgn_name: '[formcontrolname="passengerName"]',
   psgn_age: '[formcontrolname="passengerAge"]',
   psgn_gender: '[formcontrolname="passengerGender"]',
   psgn_berth: '[formcontrolname="passengerBerthChoice"]',
   psgn_meal: '[formcontrolname="passengerFoodChoice"]',
+  psgn_nationality: '[formcontrolname="passengerNationality"]',
   add_psgn_btn: 'button[aria-label="Add Passenger"]',
+  child_name: '[formcontrolname="infantName"]',
+  child_age: '[formcontrolname="infantAge"]',
+  child_gender: '[formcontrolname="infantGender"]',
+  add_child_btn: 'button[aria-label="Add Infant"]',
   auto_upgrade_chk: '[formcontrolname="autoUpgradation"]',
   confirm_berth_chk: '[formcontrolname="bookOnlyIfConfirm"]',
   gst_number: '[formcontrolname="gstNumber"]',
@@ -256,23 +425,39 @@ export const DEFAULT_SELECTORS: Record<string, string> = {
 export interface PassengerConfig {
   name: string;
   age: number;
+  optBerth?: boolean;
   gender: string;
   berth: string;
   meal: string;
+  concession?: string;
+  bedRoll?: boolean;
+  nationality?: string;
 }
+
+export interface ChildConfig {
+  name: string;
+  age: number;
+  gender: string;
+}
+
+export type AvailabilityMode = 'AT_8AM' | 'AT_10AM' | 'AT_11AM' | 'ON_LOAD' | 'MANUAL';
 
 export interface BookingFormProfile {
   id: string;
   formName: string;
   username: string;
   password: string;
+  loginManually?: boolean;
   securityAnswer: string;
   trainNumber: string;
   srcStation: string;
   dstStation: string;
+  boardingStation?: string;
   journeyDate: string;
   quota: string;
   travelClass: string;
+  availabilityMode?: AvailabilityMode;
+  autoRefreshSecond?: string;
   autoUpgrade: boolean;
   bookOnlyConfirm: boolean;
   gstin: string;
@@ -280,6 +465,7 @@ export interface BookingFormProfile {
   upiApp: string;
   upiVpa: string;
   passengers: PassengerConfig[];
+  children?: ChildConfig[];
 }
 
 export type UserConfig = BookingFormProfile;
@@ -287,16 +473,20 @@ export type UserConfig = BookingFormProfile;
 export const DEFAULT_PROFILES: BookingFormProfile[] = [
   {
     id: 'profile_default',
-    formName: 'Delhi -> Mumbai (Tatkal 3A)',
+    formName: 'GWL -> MRA (Tatkal 3A)',
     username: 'traveler_demo',
     password: 'StrongPassword123',
-    securityAnswer: 'Delhi',
-    trainNumber: '12952',
-    srcStation: 'NDLS - NEW DELHI',
-    dstStation: 'MMCT - MUMBAI CENTRAL',
+    loginManually: false,
+    securityAnswer: 'Gwalior',
+    trainNumber: '12155',
+    srcStation: 'GWALIOR JN. - GWL',
+    dstStation: 'MORENA - MRA',
+    boardingStation: '',
     journeyDate: '2026-12-20',
     quota: 'TQ',
     travelClass: '3A',
+    availabilityMode: 'AT_10AM',
+    autoRefreshSecond: '59:57',
     autoUpgrade: true,
     bookOnlyConfirm: true,
     gstin: '',
@@ -305,33 +495,35 @@ export const DEFAULT_PROFILES: BookingFormProfile[] = [
     upiVpa: 'traveler@okaxis',
     passengers: [
       {
-        name: 'Aarav Sharma',
-        age: 29,
+        name: 'Jitendra Tomar',
+        age: 28,
+        optBerth: true,
         gender: 'M',
         berth: 'LB',
         meal: 'V',
-      },
-      {
-        name: 'Meera Sharma',
-        age: 27,
-        gender: 'F',
-        berth: 'UB',
-        meal: 'V',
+        concession: 'NO',
+        bedRoll: false,
+        nationality: 'India',
       },
     ],
+    children: [],
   },
   {
     id: 'profile_sleeper_home',
-    formName: 'Pune -> Lucknow (Premium Tatkal SL)',
-    username: 'pune_commuter',
+    formName: 'NDLS -> LJN (General 8AM SL)',
+    username: 'commuter_demo',
     password: 'RailPass456',
-    securityAnswer: 'Pune',
-    trainNumber: '12103',
-    srcStation: 'PUNE - PUNE JN',
-    dstStation: 'LJN - LUCKNOW NE',
+    loginManually: false,
+    securityAnswer: 'Delhi',
+    trainNumber: '12230',
+    srcStation: 'NEW DELHI - NDLS',
+    dstStation: 'LUCKNOW NR - LKO',
+    boardingStation: '',
     journeyDate: '2026-12-22',
-    quota: 'PT',
+    quota: 'GN',
     travelClass: 'SL',
+    availabilityMode: 'AT_8AM',
+    autoRefreshSecond: '59:57',
     autoUpgrade: false,
     bookOnlyConfirm: false,
     gstin: '27AAACR5055K1Z7',
@@ -342,11 +534,16 @@ export const DEFAULT_PROFILES: BookingFormProfile[] = [
       {
         name: 'Rohan Verma',
         age: 34,
+        optBerth: true,
         gender: 'M',
         berth: 'SL',
         meal: 'D',
+        concession: 'NO',
+        bedRoll: false,
+        nationality: 'India',
       },
     ],
+    children: [],
   },
 ];
 
@@ -362,14 +559,21 @@ export const LOGICAL_KEY_LABELS: Record<string, { label: string; page: string }>
   dst_station: { label: 'Destination Station', page: 'Journey' },
   journey_date: { label: 'Journey Date', page: 'Journey' },
   train_no: { label: 'Train Number', page: 'Journey' },
+  boarding_station: { label: 'Boarding Station', page: 'Journey' },
   quota_select: { label: 'Tatkal / Quota', page: 'Journey' },
   class_select: { label: 'Travel Class', page: 'Journey' },
+  search_trains_btn: { label: 'Availability / Search Button', page: 'Journey' },
   psgn_name: { label: 'Passenger Name', page: 'Passenger' },
   psgn_age: { label: 'Passenger Age', page: 'Passenger' },
   psgn_gender: { label: 'Passenger Gender', page: 'Passenger' },
   psgn_berth: { label: 'Berth Preference', page: 'Passenger' },
   psgn_meal: { label: 'Meal Choice', page: 'Passenger' },
+  psgn_nationality: { label: 'Nationality', page: 'Passenger' },
   add_psgn_btn: { label: 'Add Passenger Button', page: 'Passenger' },
+  child_name: { label: 'Child Name', page: 'Passenger' },
+  child_age: { label: 'Child Age', page: 'Passenger' },
+  child_gender: { label: 'Child Gender', page: 'Passenger' },
+  add_child_btn: { label: 'Add Child Button', page: 'Passenger' },
   auto_upgrade_chk: { label: 'Auto Upgradation', page: 'Passenger' },
   confirm_berth_chk: { label: 'Confirm Berth Only', page: 'Passenger' },
   gst_number: { label: 'GSTIN Number', page: 'Passenger' },

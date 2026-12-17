@@ -56,25 +56,25 @@ export const ViewSelectorsModal: React.FC<ViewSelectorsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="selectors-dialog-title"
     >
-      <div className="w-full max-w-2xl rounded-xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+      <div className="w-full max-w-2xl rounded-xl border border-violet-900/60 bg-[#141422] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-violet-950/80 px-6 py-4">
           <div>
-            <h2 id="selectors-dialog-title" className="font-display text-lg font-semibold text-slate-900">
+            <h2 id="selectors-dialog-title" className="font-display text-lg font-semibold text-white">
               Saved Selectors (selectors.json)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-400">
               Mirrors SharedPreferences storage in SelectorManager.kt · Edit keys manually or reset to defaults
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
+            className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-[#1E1E2E] hover:text-white focus-visible:outline-2 focus-visible:outline-violet-500"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" />
@@ -90,21 +90,21 @@ export const ViewSelectorsModal: React.FC<ViewSelectorsModalProps> = ({
             }}
             spellCheck={false}
             rows={16}
-            className="w-full rounded-lg border border-slate-300 bg-slate-50 p-4 font-mono text-xs leading-relaxed text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+            className="w-full rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-violet-500 focus:outline-none"
           />
 
           {errorMsg && (
-            <p className="mt-3 text-xs font-medium text-red-600" role="alert">
+            <p className="mt-3 text-xs font-medium text-rose-400" role="alert">
               JSON Validation Error: {errorMsg}
             </p>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-violet-950/80 px-6 py-4">
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-violet-500/60 hover:text-white whitespace-nowrap shrink-0"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset to Defaults
@@ -114,14 +114,14 @@ export const ViewSelectorsModal: React.FC<ViewSelectorsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-4 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 whitespace-nowrap shrink-0"
+              className="rounded-lg px-4 py-2 text-xs font-medium text-slate-400 transition-colors hover:bg-[#1E1E2E] hover:text-white whitespace-nowrap shrink-0"
             >
               Close
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-violet-500 whitespace-nowrap shrink-0"
             >
               <Save className="h-3.5 w-3.5" />
               Save Selectors

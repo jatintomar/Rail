@@ -1,26 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F8FAFC">
+    android:background="#0B0B14">
 
+    <!-- Main 3-Tab Shell -->
     <LinearLayout
+        android:id="@+id/mainShellContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
 
+        <!-- Top Dark Toolbar with Eye, Save, Lock -->
         <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#0F172A"
-            app:elevation="2dp">
+            android:background="#121220"
+            app:elevation="0dp">
 
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/topAppBar"
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
+                android:layout_height="56dp"
                 app:title="@string/app_name"
                 app:titleTextColor="#FFFFFF">
 
@@ -32,32 +34,32 @@
                     android:orientation="horizontal"
                     android:paddingEnd="8dp">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnViewSelectors"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:minHeight="40dp"
-                        android:text="@string/btn_view_selectors"
-                        android:textAllCaps="false"
-                        android:textColor="#CBD5E1"
-                        android:textSize="13sp" />
+                    <ImageButton
+                        android:id="@+id/btnEyePreview"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/btn_view_selectors"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_eye" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnAutoScan"
-                        style="@style/Widget.Material3.Button"
-                        android:layout_width="wrap_content"
-                        android:layout_height="38dp"
-                        android:backgroundTint="#2563EB"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:paddingHorizontal="14dp"
-                        android:text="@string/btn_auto_scan"
-                        android:textAllCaps="false"
-                        android:textColor="#FFFFFF"
-                        android:textSize="13sp"
-                        app:cornerRadius="8dp" />
+                    <ImageButton
+                        android:id="@+id/btnToolbarSave"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Save Form"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_save" />
+
+                    <ImageButton
+                        android:id="@+id/btnManageFormLock"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="Form Lock PIN"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_lock" />
                 </LinearLayout>
             </com.google.android.material.appbar.MaterialToolbar>
 
@@ -65,57 +67,44 @@
                 android:id="@+id/tabLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="#FFFFFF"
-                app:tabIndicatorColor="#2563EB"
+                android:background="#121220"
+                app:tabIndicatorColor="#8B5CF6"
                 app:tabIndicatorHeight="3dp"
-                app:tabSelectedTextColor="#2563EB"
-                app:tabTextColor="#64748B">
+                app:tabSelectedTextColor="#FACC15"
+                app:tabTextColor="#E2E8F0">
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tab_webview" />
+                    android:text="@string/tab_website" />
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tab_forms" />
+                    android:text="@string/tab_railconnect" />
 
                 <com.google.android.material.tabs.TabItem
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/tab_tools" />
+                    android:text="@string/tab_beta_web" />
             </com.google.android.material.tabs.TabLayout>
         </com.google.android.material.appbar.AppBarLayout>
 
-        <com.google.android.material.progressindicator.LinearProgressIndicator
-            android:id="@+id/webProgressBar"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:indeterminate="false"
-            android:visibility="gone"
-            app:indicatorColor="#2563EB"
-            app:trackColor="#E2E8F0" />
-
-        <FrameLayout
+        <!-- Tab 1: WEBSITE Form + Sticky Book Now -->
+        <LinearLayout
+            android:id="@+id/websiteTabContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-            <!-- Tab 1: WebView Container -->
-            <WebView
-                android:id="@+id/webView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent" />
-
-            <!-- Tab 2: Encrypted Saved Forms & Settings -->
             <ScrollView
-                android:id="@+id/formsContainer"
+                android:id="@+id/websiteTabScroll"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#F8FAFC"
-                android:padding="16dp"
-                android:visibility="gone">
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:fillViewport="true"
+                android:padding="14dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -127,17 +116,17 @@
                         android:id="@+id/lockGateContainer"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#FFFFFF"
+                        android:background="@drawable/bg_dark_card"
                         android:orientation="vertical"
-                        android:padding="16dp"
+                        android:padding="18dp"
                         android:visibility="gone">
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/form_lock_title"
-                            android:textColor="#0F172A"
-                            android:textSize="16sp"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
                             android:textStyle="bold" />
 
                         <EditText
@@ -145,262 +134,1093 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_dark_input"
                             android:hint="Enter 4-6 digit PIN"
                             android:inputType="numberPassword"
-                            android:padding="12dp" />
+                            android:minHeight="46dp"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="10dp"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#64748B" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnUnlockForms"
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
+                            android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
-                            android:backgroundTint="#2563EB"
+                            android:backgroundTint="#7C3AED"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="46dp"
                             android:text="@string/unlock_forms"
-                            android:textAllCaps="false" />
+                            android:textAllCaps="false"
+                            android:textColor="#FFFFFF" />
                     </LinearLayout>
 
-                    <!-- Unlocked Forms Editor -->
+                    <!-- Unlocked Single-Scroll Form -->
                     <LinearLayout
                         android:id="@+id/unlockedFormsContent"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="Active Booking Form (AES-256 Encrypted)"
-                            android:textColor="#0F172A"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <Spinner
-                            android:id="@+id/spinnerProfiles"
-                            android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="8dp" />
-
+                        <!-- Saved Profile Bar + Quick Actions -->
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
+
+                            <Spinner
+                                android:id="@+id/spinnerProfiles"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_dark_input" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnNewProfile"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="40dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:text="New Form"
-                                android:textAllCaps="false" />
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="6dp"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="12dp"
+                                android:text="New"
+                                android:textAllCaps="false"
+                                android:textColor="#E2E8F0"
+                                android:textSize="12sp"
+                                app:strokeColor="#4C1D95" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnDeleteProfile"
                                 style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="40dp"
-                                android:layout_weight="1"
-                                android:text="Delete Form"
-                                android:textAllCaps="false" />
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="12dp"
+                                android:text="Delete"
+                                android:textAllCaps="false"
+                                android:textColor="#FCA5A5"
+                                android:textSize="12sp"
+                                app:strokeColor="#7F1D1D" />
                         </LinearLayout>
 
+                        <!-- IRCTC Login Section -->
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
-                            android:text="Target Portal URL"
-                            android:textColor="#0F172A"
-                            android:textSize="14sp"
+                            android:text="IRCTC Login"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
                             android:textStyle="bold" />
-
-                        <EditText
-                            android:id="@+id/etTargetUrl"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:background="@android:drawable/edit_text"
-                            android:hint="https://www.irctc.co.in/nget/train-search"
-                            android:inputType="textUri"
-                            android:padding="12dp"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.switchmaterial.SwitchMaterial
-                            android:id="@+id/switchAutoFill"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:checked="true"
-                            android:text="Auto-Fill automatically on page load"
-                            android:textColor="#0F172A"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="Booking Form JSON (Multi-Passenger, Quota, Class, GST, UPI)"
-                            android:textColor="#0F172A"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <EditText
-                            android:id="@+id/etUserConfigJson"
-                            android:layout_width="match_parent"
-                            android:layout_height="280dp"
-                            android:layout_marginTop="8dp"
-                            android:background="@android:drawable/edit_text"
-                            android:fontFamily="monospace"
-                            android:gravity="top|start"
-                            android:inputType="textMultiLine|textNoSuggestions"
-                            android:padding="12dp"
-                            android:scrollbars="vertical"
-                            android:textSize="12sp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="horizontal">
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_dark_card"
+                            android:orientation="vertical"
+                            android:padding="14dp">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnSaveConfig"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:backgroundTint="#2563EB"
-                                android:text="Save Form"
-                                android:textAllCaps="false"
-                                app:cornerRadius="8dp" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Username"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnRunAutoFillManual"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_weight="1"
-                                android:text="Trigger Auto-Fill"
-                                android:textAllCaps="false"
-                                app:cornerRadius="8dp" />
+                            <EditText
+                                android:id="@+id/etUsername"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="IRCTC User ID"
+                                android:inputType="text"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Password"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/etPassword"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="Password"
+                                android:inputType="textPassword"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Security Answer (Optional)"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etSecurityAnswer"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="Security question answer"
+                                android:inputType="text"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="8dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <CheckBox
+                                android:id="@+id/cbLoginManually"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:buttonTint="#8B5CF6"
+                                android:text="Login manually"
+                                android:textColor="#FFFFFF"
+                                android:textSize="14sp" />
                         </LinearLayout>
 
+                        <!-- Journey Details Section -->
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="20dp"
-                            android:text="App Language &amp; Security"
-                            android:textColor="#0F172A"
-                            android:textSize="14sp"
+                            android:layout_marginTop="18dp"
+                            android:text="Journey Details"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
                             android:textStyle="bold" />
-
-                        <Spinner
-                            android:id="@+id/spinnerLanguage"
-                            android:layout_width="match_parent"
-                            android:layout_height="48dp"
-                            android:layout_marginTop="8dp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
+                            android:background="@drawable/bg_dark_card"
+                            android:orientation="vertical"
+                            android:padding="14dp">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnManageFormLock"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:text="Configure PIN Lock"
-                                android:textAllCaps="false" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Form Label"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnAccessibilitySettings"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="0dp"
-                                android:layout_height="48dp"
-                                android:layout_weight="1"
-                                android:text="Rail Connect Helper"
-                                android:textAllCaps="false" />
+                            <EditText
+                                android:id="@+id/etFormName"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="e.g. GWL -> MRA (Tatkal)"
+                                android:inputType="text"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="8dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="From"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/etSrcStation"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="GWALIOR JN. - GWL"
+                                android:inputType="textCapCharacters"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="To"
+                                    android:textColor="#E2E8F0"
+                                    android:textSize="13sp" />
+
+                                <ImageButton
+                                    android:id="@+id/btnSwapStations"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="Swap From and To Stations"
+                                    android:padding="8dp"
+                                    android:src="@drawable/ic_swap_vert" />
+                            </LinearLayout>
+
+                            <EditText
+                                android:id="@+id/etDstStation"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="MORENA - MRA"
+                                android:inputType="textCapCharacters"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Date"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingEnd="6dp">
+
+                                <EditText
+                                    android:id="@+id/etJourneyDate"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:background="@android:color/transparent"
+                                    android:hint="2026-12-20"
+                                    android:inputType="date"
+                                    android:minHeight="44dp"
+                                    android:paddingHorizontal="14dp"
+                                    android:paddingVertical="10dp"
+                                    android:textColor="#FFFFFF"
+                                    android:textColorHint="#64748B"
+                                    android:textSize="14sp" />
+
+                                <ImageButton
+                                    android:id="@+id/btnPickDate"
+                                    android:layout_width="40dp"
+                                    android:layout_height="40dp"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:contentDescription="Pick Date"
+                                    android:padding="8dp"
+                                    android:src="@drawable/ic_calendar" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Class"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <Spinner
+                                android:id="@+id/spinnerClass"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Quota"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <Spinner
+                                android:id="@+id/spinnerQuota"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Train No"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <EditText
+                                    android:id="@+id/etTrainNumber"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_dark_input"
+                                    android:fontFamily="monospace"
+                                    android:hint="e.g. 12155"
+                                    android:inputType="number"
+                                    android:minHeight="44dp"
+                                    android:paddingHorizontal="14dp"
+                                    android:paddingVertical="10dp"
+                                    android:textColor="#FFFFFF"
+                                    android:textColorHint="#64748B"
+                                    android:textSize="14sp" />
+
+                                <ImageButton
+                                    android:id="@+id/btnSearchTrains"
+                                    android:layout_width="44dp"
+                                    android:layout_height="44dp"
+                                    android:background="@drawable/bg_dark_input"
+                                    android:contentDescription="Search Trains and Fares"
+                                    android:padding="10dp"
+                                    android:src="@drawable/ic_search" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Boarding Stn"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/etBoardingStation"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="Optional"
+                                android:inputType="textCapCharacters"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <!-- Availability Auto-Click Schedule -->
+                            <RadioGroup
+                                android:id="@+id/rgAvailabilityMode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp">
+
+                                <RadioButton
+                                    android:id="@+id/rbMode8Am"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:buttonTint="#8B5CF6"
+                                    android:text="Automatically click AVAILABILITY at 8:00 AM (General)"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="13sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbMode10Am"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:buttonTint="#8B5CF6"
+                                    android:checked="true"
+                                    android:text="Automatically click AVAILABILITY at 10:00 AM (AC Tatkal)"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="13sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbMode11Am"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:buttonTint="#8B5CF6"
+                                    android:text="Automatically click AVAILABILITY at 11:00 AM (SL Tatkal)"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="13sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbModeOnLoad"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:buttonTint="#8B5CF6"
+                                    android:text="Click AVAILABILITY button as soon as page loads"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="13sp" />
+
+                                <RadioButton
+                                    android:id="@+id/rbModeManual"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:buttonTint="#8B5CF6"
+                                    android:text="I will click AVAILABILITY button manually"
+                                    android:textColor="#F8FAFC"
+                                    android:textSize="13sp" />
+                            </RadioGroup>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="10dp"
+                                    android:text="Auto refresh\ntime"
+                                    android:textColor="#CBD5E1"
+                                    android:textSize="13sp" />
+
+                                <Spinner
+                                    android:id="@+id/spinnerAutoRefresh"
+                                    android:layout_width="0dp"
+                                    android:layout_height="44dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_dark_input" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvTimingHint"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="* Start booking (Click &quot;Book Now&quot; button) between 09:58:30 - 09:59:00 AM"
+                                android:textColor="#FACC15"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <!-- Passenger Details Section -->
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="Passenger Details"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/passengersContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddPassenger"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:backgroundTint="#8B5CF6"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="44dp"
+                            android:text="+"
+                            android:textColor="#FFFFFF"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="12dp" />
+
+                        <!-- Child Details Section -->
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="Child Details"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:id="@+id/childrenContainer"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAddChild"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:backgroundTint="#8B5CF6"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="44dp"
+                            android:text="+"
+                            android:textColor="#FFFFFF"
+                            android:textSize="20sp"
+                            android:textStyle="bold"
+                            app:cornerRadius="12dp" />
+
+                        <!-- Payment, GST & Portal Settings -->
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="18dp"
+                            android:text="Payment &amp; Portal Settings"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="20dp"
+                            android:background="@drawable/bg_dark_card"
+                            android:orientation="vertical"
+                            android:padding="14dp">
+
+                            <CheckBox
+                                android:id="@+id/cbAutoUpgrade"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:buttonTint="#8B5CF6"
+                                android:checked="true"
+                                android:text="Consider for Auto Upgradation"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <CheckBox
+                                android:id="@+id/cbBookOnlyConfirm"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:buttonTint="#8B5CF6"
+                                android:checked="true"
+                                android:text="Book only if confirm berths allotted"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="UPI Payment App"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+
+                            <Spinner
+                                android:id="@+id/spinnerUpiApp"
+                                android:layout_width="match_parent"
+                                android:layout_height="44dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input" />
+
+                            <EditText
+                                android:id="@+id/etUpiVpa"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="UPI ID / VPA (e.g. name@okaxis)"
+                                android:inputType="textEmailAddress"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <EditText
+                                android:id="@+id/etGstin"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="GSTIN (Optional)"
+                                android:inputType="textCapCharacters"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
+
+                            <EditText
+                                android:id="@+id/etTargetUrl"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="https://www.irctc.co.in/eticket/train-search"
+                                android:inputType="textUri"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#CBD5E1"
+                                android:textColorHint="#64748B"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchAutoFill"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:checked="true"
+                                android:text="Auto-Fill automatically on page load"
+                                android:textColor="#E2E8F0"
+                                android:textSize="13sp" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </ScrollView>
 
-            <!-- Tab 3: Rail Tools & Tatkal Countdown -->
-            <ScrollView
-                android:id="@+id/toolsContainer"
+            <!-- Sticky Bottom Book Now CTA -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#F8FAFC"
-                android:padding="16dp"
-                android:visibility="gone">
+                android:layout_height="wrap_content"
+                android:background="#0B0B14"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnBookNow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_violet_button"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="50dp"
+                    android:text="@string/btn_book_now"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@null" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Tab 2: RAILCONNECT Helper & Language -->
+        <ScrollView
+            android:id="@+id/railConnectContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical">
+                    android:background="@drawable/bg_dark_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
 
                     <TextView
-                        android:id="@+id/tvTatkalCountdown"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:background="#0F172A"
-                        android:fontFamily="monospace"
-                        android:padding="16dp"
-                        android:text="IST Clock &amp; Tatkal Window"
+                        android:text="IRCTC Rail Connect Accessibility"
                         android:textColor="#FFFFFF"
-                        android:textSize="14sp" />
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRailConnectSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="#CBD5E1"
+                        android:textSize="13sp" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnOpenIrctcWeb"
+                        android:id="@+id/btnAccessibilitySettings"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="16dp"
-                        android:backgroundTint="#2563EB"
-                        android:text="Open IRCTC Ticket Search"
-                        android:textAllCaps="false" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:backgroundTint="#7C3AED"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="46dp"
+                        android:text="Enable Rail Connect Helper"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnLaunchRailConnect"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="46dp"
                         android:text="Launch IRCTC Rail Connect App"
-                        android:textAllCaps="false" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCheckPnr"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="8dp"
-                        android:text="Check PNR Status"
-                        android:textAllCaps="false" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnLiveTrainStatus"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="8dp"
-                        android:text="Live Train Running Status (NTES)"
-                        android:textAllCaps="false" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSeatAvailability"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="48dp"
-                        android:layout_marginTop="8dp"
-                        android:text="Seat Availability &amp; Fare Enquiry"
-                        android:textAllCaps="false" />
+                        android:textAllCaps="false"
+                        android:textColor="#E2E8F0"
+                        app:strokeColor="#6D28D9" />
                 </LinearLayout>
-            </ScrollView>
-        </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_dark_card"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="App Language"
+                        android:textColor="#FFFFFF"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <Spinner
+                        android:id="@+id/spinnerLanguage"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_dark_input" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- Tab 3: BETA WEB & Rail Tools -->
+        <ScrollView
+            android:id="@+id/betaWebContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:padding="16dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvTatkalCountdown"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_dark_card"
+                    android:fontFamily="monospace"
+                    android:padding="16dp"
+                    android:text="IST Clock &amp; Windows"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenIrctcWeb"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:backgroundTint="#7C3AED"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="48dp"
+                    android:text="Open IRCTC eTicket WebView"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCheckPnr"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:text="Check PNR Status"
+                    android:textAllCaps="false"
+                    android:textColor="#E2E8F0"
+                    app:strokeColor="#4C1D95" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnLiveTrainStatus"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:text="Live Train Running Status (NTES)"
+                    android:textAllCaps="false"
+                    android:textColor="#E2E8F0"
+                    app:strokeColor="#4C1D95" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSeatAvailability"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:text="Seat Availability &amp; Fare Enquiry"
+                    android:textAllCaps="false"
+                    android:textColor="#E2E8F0"
+                    app:strokeColor="#4C1D95" />
+            </LinearLayout>
+        </ScrollView>
     </LinearLayout>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- Overlay 1: Native Train Search & Class Fare Picker -->
+    <LinearLayout
+        android:id="@+id/trainPickerOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0B0B14"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:background="#121220"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <ImageButton
+                android:id="@+id/btnCloseTrainPicker"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:padding="10dp"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvTrainRouteHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Gwalior Jn -> Morena"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTrainDateHeader"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="2026-12-20"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#141422"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/llDateStripContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="6dp" />
+        </HorizontalScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp">
+
+            <EditText
+                android:id="@+id/etQuickTrainNo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_dark_input"
+                android:hint="Enter 5-digit Train No manually"
+                android:inputType="number"
+                android:minHeight="42dp"
+                android:paddingHorizontal="14dp"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#64748B"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnApplyQuickTrain"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#7C3AED"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="42dp"
+                android:text="Use"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvTrainFetchNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="6dp"
+            android:text="Tap any train class card to fill Train No &amp; Class"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/progressTrainSearch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="#8B5CF6"
+            app:trackColor="#1E1E2E" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:padding="14dp">
+
+            <LinearLayout
+                android:id="@+id/llTrainCardsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- Overlay 2: Full-Screen Live Booking WebView with Live IST Clock Header -->
+    <LinearLayout
+        android:id="@+id/webBookingOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#0B0B14"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:background="#090910"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <ImageButton
+                android:id="@+id/btnCloseWebBooking"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back to Form"
+                android:padding="10dp"
+                android:src="@drawable/ic_back" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvLiveWebClock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:text="10:55:26 AM (Tatkal)"
+                    android:textColor="#FFFFFF"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvLiveWebRoute"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="GWL -> MRA"
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnWebMoreMenu"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="WebView Actions Menu"
+                android:padding="10dp"
+                android:src="@drawable/ic_more_vert" />
+        </LinearLayout>
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/webProgressBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:indeterminate="false"
+            android:visibility="gone"
+            app:indicatorColor="#8B5CF6"
+            app:trackColor="#1E1E2E" />
+
+        <WebView
+            android:id="@+id/webView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+</FrameLayout>

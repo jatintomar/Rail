@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.widget.Toast
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * Exposes native Android callbacks to the WebView under window.AndroidBridge.
@@ -12,7 +14,9 @@ import android.widget.Toast
 class WebAppBridge(
     private val context: Context,
     private val selectorManager: SelectorManager,
-    private val onSelectorsUpdated: ((Int) -> Unit)? = null
+    private val formProfileManager: FormProfileManager,
+    private val onSelectorsUpdated: ((Int) -> Unit)? = null,
+    private val onFormCapturedCallback: ((Int, String) -> Unit)? = null
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -29,6 +33,36 @@ class WebAppBridge(
             }
             Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
             onSelectorsUpdated?.invoke(updatedCount)
+        }
+    }
+
+    @JavascriptInterface
+    fun onFormCaptured(jsonString: String) {
+        val parsed = try {
+            JSONObject(jsonString)
+        } catch (_: JSONException) {
+            null
+        }
+
+        val result = if (parsed != null) {
+            formProfileManager.mergeCapturedFields(parsed)
+        } else {
+            0 to formProfileManager.getActiveProfile().optString("formName", "Saved Form")
+        }
+
+        val count = result.first
+        val formName = result.second
+
+        mainHandler.post {
+            val message = if (count > 0) {
+                "Saved $count field(s) from website into \"$formName\"!"
+            } else {
+                "Fill fields on the IRCTC website first, then tap Save from Web."
+            }
+            Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+            if (count > 0) {
+                onFormCapturedCallback?.invoke(count, formName)
+            }
         }
     }
 }

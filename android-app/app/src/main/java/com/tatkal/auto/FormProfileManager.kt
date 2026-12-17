@@ -27,38 +27,40 @@ class FormProfileManager(context: Context) {
         fun createDefaultProfilesArray(): JSONArray {
             val defaultProfile = JSONObject().apply {
                 put("id", DEFAULT_PROFILE_ID)
-                put("formName", "Delhi -> Mumbai (Tatkal 3A)")
-                put("username", "traveler_demo")
-                put("password", "StrongPassword123")
-                put("securityAnswer", "Delhi")
-                put("trainNumber", "12952")
-                put("srcStation", "NDLS - NEW DELHI")
-                put("dstStation", "MMCT - MUMBAI CENTRAL")
+                put("formName", "GWL -> MRA (Tatkal 3A)")
+                put("username", "")
+                put("password", "")
+                put("loginManually", false)
+                put("securityAnswer", "")
+                put("trainNumber", "12155")
+                put("srcStation", "GWALIOR JN. - GWL")
+                put("dstStation", "MORENA - MRA")
+                put("boardingStation", "")
                 put("journeyDate", "2026-12-20")
                 put("quota", "TQ")
                 put("travelClass", "3A")
+                put("availabilityMode", "AT_10AM")
+                put("autoRefreshSecond", "59:57")
                 put("autoUpgrade", true)
                 put("bookOnlyConfirm", true)
                 put("gstin", "")
                 put("paymentMode", "UPI")
                 put("upiApp", "BHIM_UPI")
-                put("upiVpa", "traveler@okaxis")
+                put("upiVpa", "")
                 put("passengers", JSONArray().apply {
                     put(JSONObject().apply {
-                        put("name", "Aarav Sharma")
-                        put("age", 29)
+                        put("name", "Jitendra Tomar")
+                        put("age", 28)
+                        put("optBerth", true)
                         put("gender", "M")
                         put("berth", "LB")
                         put("meal", "V")
-                    })
-                    put(JSONObject().apply {
-                        put("name", "Meera Sharma")
-                        put("age", 27)
-                        put("gender", "F")
-                        put("berth", "UB")
-                        put("meal", "V")
+                        put("concession", "NO")
+                        put("bedRoll", false)
+                        put("nationality", "India")
                     })
                 })
+                put("children", JSONArray())
             }
             return JSONArray().apply { put(defaultProfile) }
         }
@@ -151,6 +153,204 @@ class FormProfileManager(context: Context) {
         saveAllProfiles(remaining)
         if (getActiveProfileId() == profileId && remaining.length() > 0) {
             setActiveProfileId(remaining.getJSONObject(0).optString("id"))
+        }
+    }
+
+    @Synchronized
+    fun mergeCapturedFields(captured: JSONObject): Pair<Int, String> {
+        val active = JSONObject(getActiveProfile().toString())
+        var capturedCount = 0
+
+        val stringFields = listOf(
+            "username",
+            "password",
+            "securityAnswer",
+            "srcStation",
+            "dstStation",
+            "boardingStation",
+            "journeyDate",
+            "trainNumber",
+            "gstin",
+            "upiVpa"
+        )
+        for (key in stringFields) {
+            val value = captured.optString(key, "").trim()
+            if (value.isNotEmpty()) {
+                active.put(key, value)
+                capturedCount++
+            }
+        }
+
+        val rawQuota = captured.optString("quota", "").trim()
+        if (rawQuota.isNotEmpty()) {
+            active.put("quota", normalizeQuota(rawQuota))
+            capturedCount++
+        }
+
+        val rawClass = captured.optString("travelClass", "").trim()
+        if (rawClass.isNotEmpty()) {
+            active.put("travelClass", normalizeClass(rawClass))
+            capturedCount++
+        }
+
+        val rawUpiApp = captured.optString("upiApp", "").trim()
+        if (rawUpiApp.isNotEmpty()) {
+            active.put("upiApp", normalizeUpiApp(rawUpiApp))
+            capturedCount++
+        }
+
+        if (captured.has("autoUpgrade")) {
+            active.put("autoUpgrade", captured.optBoolean("autoUpgrade", active.optBoolean("autoUpgrade", true)))
+            capturedCount++
+        }
+        if (captured.has("bookOnlyConfirm")) {
+            active.put("bookOnlyConfirm", captured.optBoolean("bookOnlyConfirm", active.optBoolean("bookOnlyConfirm", true)))
+            capturedCount++
+        }
+
+        val capturedPassengers = captured.optJSONArray("passengers")
+        if (capturedPassengers != null && capturedPassengers.length() > 0) {
+            val normalizedPassengers = JSONArray()
+            for (i in 0 until capturedPassengers.length()) {
+                val item = capturedPassengers.optJSONObject(i) ?: continue
+                val pName = item.optString("name", "").trim()
+                val pAge = item.optInt("age", 25)
+                if (pName.isNotEmpty() || pAge > 0) {
+                    normalizedPassengers.put(JSONObject().apply {
+                        put("name", pName)
+                        put("age", pAge)
+                        put("optBerth", item.optBoolean("optBerth", true))
+                        put("gender", normalizeGender(item.optString("gender", "M")))
+                        put("berth", normalizeBerth(item.optString("berth", "LB")))
+                        put("meal", normalizeMeal(item.optString("meal", "V")))
+                        put("concession", item.optString("concession", "NO"))
+                        put("bedRoll", item.optBoolean("bedRoll", false))
+                        put("nationality", item.optString("nationality", "India"))
+                    })
+                }
+            }
+            if (normalizedPassengers.length() > 0) {
+                active.put("passengers", normalizedPassengers)
+                capturedCount++
+            }
+        }
+
+        val capturedChildren = captured.optJSONArray("children")
+        if (capturedChildren != null && capturedChildren.length() > 0) {
+            val normalizedChildren = JSONArray()
+            for (i in 0 until capturedChildren.length()) {
+                val item = capturedChildren.optJSONObject(i) ?: continue
+                val cName = item.optString("name", "").trim()
+                val cAge = item.optInt("age", 2)
+                if (cName.isNotEmpty()) {
+                    normalizedChildren.put(JSONObject().apply {
+                        put("name", cName)
+                        put("age", cAge)
+                        put("gender", normalizeGender(item.optString("gender", "M")))
+                    })
+                }
+            }
+            if (normalizedChildren.length() > 0) {
+                active.put("children", normalizedChildren)
+                capturedCount++
+            }
+        }
+
+        if (capturedCount > 0) {
+            val currentName = active.optString("formName", "").trim()
+            val src = active.optString("srcStation", "").trim()
+            val dst = active.optString("dstStation", "").trim()
+            if ((currentName.isEmpty() || currentName.startsWith("New Tatkal Form")) && src.isNotEmpty() && dst.isNotEmpty()) {
+                val srcShort = extractStationCode(src)
+                val dstShort = extractStationCode(dst)
+                val q = active.optString("quota", "TQ")
+                val c = active.optString("travelClass", "3A")
+                active.put("formName", "$srcShort -> $dstShort ($q $c)")
+            }
+            upsertProfile(active)
+        }
+
+        return capturedCount to active.optString("formName", "Saved Form")
+    }
+
+    fun extractStationCode(raw: String): String {
+        val trimmed = raw.trim().uppercase()
+        if (trimmed.contains(" - ")) {
+            val parts = trimmed.split(" - ")
+            val first = parts.first().trim()
+            val last = parts.last().trim()
+            return if (last.length in 2..5 && !last.contains(" ")) last else first
+        }
+        return trimmed.take(6)
+    }
+
+    private fun normalizeQuota(raw: String): String {
+        val u = raw.uppercase()
+        return when {
+            u.contains("PT") || u.contains("PREMIUM") -> "PT"
+            u.contains("TQ") || u.contains("TATKAL") -> "TQ"
+            u.contains("HP") || u.contains("PHYSICALLY") || u.contains("DIVYANG") -> "HP"
+            u.contains("DP") || u.contains("DUTY") -> "DP"
+            u.contains("LD") || u.contains("LADIES") -> "LD"
+            u.contains("SS") || u.contains("LOWER BERTH") || u.contains("SENIOR") -> "SS"
+            u.contains("GN") || u.contains("GENERAL") -> "GN"
+            else -> raw.trim()
+        }
+    }
+
+    private fun normalizeClass(raw: String): String {
+        val u = raw.uppercase()
+        return when {
+            u.contains("EA") || u.contains("ANUBHUTI") -> "EA"
+            u.contains("EC") || u.contains("EXEC") -> "EC"
+            u.contains("1A") || u.contains("FIRST AC") -> "1A"
+            u.contains("2A") -> "2A"
+            u.contains("3E") || u.contains("ECONOMY") -> "3E"
+            u.contains("3A") -> "3A"
+            u.contains("SL") || u.contains("SLEEPER") -> "SL"
+            u.contains("CC") || u.contains("CHAIR") -> "CC"
+            u.contains("2S") || u.contains("SECOND") -> "2S"
+            else -> raw.trim()
+        }
+    }
+
+    private fun normalizeUpiApp(raw: String): String {
+        val u = raw.uppercase()
+        return when {
+            u.contains("GPAY") || u.contains("GOOGLE") -> "GPAY"
+            u.contains("PHONEPE") -> "PHONEPE"
+            u.contains("PAYTM") -> "PAYTM"
+            else -> "BHIM_UPI"
+        }
+    }
+
+    private fun normalizeGender(raw: String): String {
+        val u = raw.trim().uppercase()
+        return when {
+            u.startsWith("F") -> "F"
+            u.startsWith("T") -> "T"
+            else -> "M"
+        }
+    }
+
+    private fun normalizeBerth(raw: String): String {
+        val u = raw.trim().uppercase()
+        return when {
+            u.contains("SL") || u.contains("SIDE LOWER") -> "SL"
+            u.contains("SU") || u.contains("SIDE UPPER") -> "SU"
+            u.contains("LB") || u.contains("LOWER") -> "LB"
+            u.contains("MB") || u.contains("MIDDLE") -> "MB"
+            u.contains("UB") || u.contains("UPPER") -> "UB"
+            else -> ""
+        }
+    }
+
+    private fun normalizeMeal(raw: String): String {
+        val u = raw.trim().uppercase()
+        return when {
+            u.startsWith("N") && !u.contains("NO") -> "N"
+            u.contains("NONE") || u.contains("NO FOOD") || u == "D" -> "D"
+            else -> "V"
         }
     }
 

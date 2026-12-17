@@ -1,7 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { CopyPlus, Lock, Plus, RotateCcw, Save, ShieldCheck, Trash2, Unlock } from 'lucide-react';
 import {
+  ArrowUpDown,
+  Baby,
+  Clock,
+  CopyPlus,
+  Lock,
+  Plus,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Trash2,
+  Unlock,
+} from 'lucide-react';
+import {
+  AvailabilityMode,
   BookingFormProfile,
+  ChildConfig,
   DEFAULT_PROFILES,
   PassengerConfig,
 } from '../data/androidFiles';
@@ -43,6 +57,29 @@ async function computeAesPreview(plainText: string): Promise<string> {
     binary += String.fromCharCode(combined[i]);
   }
   return btoa(binary) + '...';
+}
+
+function getTimingHint(mode?: AvailabilityMode, refreshSec?: string): string {
+  const sec = refreshSec || '59:57';
+  switch (mode) {
+    case 'AT_8AM':
+      return sec === 'OFF'
+        ? 'General ARP opens at 8:00 AM IST (Auto refresh is Off).'
+        : `General booking opens at 8:00 AM IST. Auto-refresh fires at 07:${sec} IST.`;
+    case 'AT_10AM':
+      return sec === 'OFF'
+        ? 'AC Tatkal opens at 10:00 AM IST (Auto refresh is Off).'
+        : `AC Tatkal opens at 10:00 AM IST. Auto-refresh fires at 09:${sec} IST.`;
+    case 'AT_11AM':
+      return sec === 'OFF'
+        ? 'Sleeper Tatkal opens at 11:00 AM IST (Auto refresh is Off).'
+        : `SL Tatkal opens at 11:00 AM IST. Auto-refresh fires at 10:${sec} IST.`;
+    case 'MANUAL':
+      return 'Manual mode: open Booking WebView and tap Auto-Fill or Availability whenever ready.';
+    case 'ON_LOAD':
+    default:
+      return 'Availability check runs immediately on page load.';
+  }
 }
 
 export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
@@ -97,10 +134,18 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
     syncDraft({ ...draft, [field]: value });
   };
 
+  const handleSwapStations = () => {
+    syncDraft({
+      ...draft,
+      srcStation: draft.dstStation,
+      dstStation: draft.srcStation,
+    });
+  };
+
   const handlePassengerChange = (
     index: number,
     field: keyof PassengerConfig,
-    value: string | number
+    value: string | number | boolean
   ) => {
     const nextPassengers = draft.passengers.map((p, idx) =>
       idx === index ? { ...p, [field]: value } : p
@@ -110,14 +155,24 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
 
   const handleAddPassenger = () => {
     if (draft.passengers.length >= 6) {
-      onToast('IRCTC allows up to 6 passengers per PNR.');
+      onToast('IRCTC allows up to 6 adult passengers per PNR.');
       return;
     }
     syncDraft({
       ...draft,
       passengers: [
         ...draft.passengers,
-        { name: 'New Passenger', age: 28, gender: 'M', berth: 'SL', meal: 'V' },
+        {
+          name: 'New Passenger',
+          age: 28,
+          optBerth: true,
+          gender: 'M',
+          berth: 'LB',
+          meal: 'V',
+          concession: 'NO',
+          bedRoll: false,
+          nationality: 'India',
+        },
       ],
     });
   };
@@ -127,6 +182,33 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
     syncDraft({
       ...draft,
       passengers: draft.passengers.filter((_, idx) => idx !== index),
+    });
+  };
+
+  const childrenList = draft.children || [];
+
+  const handleChildChange = (index: number, field: keyof ChildConfig, value: string | number) => {
+    const nextChildren = childrenList.map((c, idx) =>
+      idx === index ? { ...c, [field]: value } : c
+    );
+    syncDraft({ ...draft, children: nextChildren });
+  };
+
+  const handleAddChild = () => {
+    if (childrenList.length >= 2) {
+      onToast('IRCTC allows up to 2 child passengers (below 5 years) per ticket.');
+      return;
+    }
+    syncDraft({
+      ...draft,
+      children: [...childrenList, { name: 'Child Passenger', age: 3, gender: 'M' }],
+    });
+  };
+
+  const handleRemoveChild = (index: number) => {
+    syncDraft({
+      ...draft,
+      children: childrenList.filter((_, idx) => idx !== index),
     });
   };
 
@@ -185,16 +267,21 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
     }
   };
 
+  const inputClass =
+    'mt-1.5 w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none';
+  const selectClass =
+    'mt-1.5 w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none';
+
   if (isLocked && pinHash) {
     return (
-      <div className="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-800">
+      <div className="mx-auto max-w-md rounded-xl border border-violet-900/60 bg-[#141422] p-8 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-violet-950/80 text-violet-300">
           <Lock className="h-5 w-5" />
         </div>
-        <h2 className="mt-4 font-display text-lg font-semibold text-slate-900">
+        <h2 className="mt-4 font-display text-lg font-semibold text-white">
           Saved Forms Locked
         </h2>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-400">
           Enter your Form Lock PIN to decrypt passenger profiles, credentials, and UPI IDs.
         </p>
 
@@ -205,12 +292,12 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
             value={unlockPinInput}
             onChange={(e) => setUnlockPinInput(e.target.value)}
             placeholder="Enter Form Lock PIN"
-            className="w-full rounded-lg border border-slate-300 px-4 py-2.5 text-center font-mono text-sm tracking-widest text-slate-900 focus:border-blue-600 focus:outline-none"
+            className="w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-4 py-2.5 text-center font-mono text-sm tracking-widest text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none"
           />
-          {pinError && <p className="text-xs font-medium text-red-600">{pinError}</p>}
+          {pinError && <p className="text-xs font-medium text-rose-400">{pinError}</p>}
           <button
             type="submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-700"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-violet-500"
           >
             <Unlock className="h-3.5 w-3.5" />
             Unlock Saved Forms
@@ -224,15 +311,15 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
       {/* Left Sidebar: Saved Forms List + PIN Lock */}
       <aside className="space-y-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-violet-900/50 bg-[#141422] p-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-slate-900">
+            <h2 className="font-display text-sm font-semibold text-white">
               Saved Booking Forms
             </h2>
             <button
               type="button"
               onClick={handleCreateProfile}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-md border border-violet-800/60 bg-[#1E1E2E] px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-violet-500/60 hover:text-white whitespace-nowrap"
             >
               <CopyPlus className="h-3 w-3" />
               New
@@ -245,8 +332,10 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
               return (
                 <div
                   key={profile.id}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 transition-colors ${
-                    isActive ? 'bg-blue-50 text-blue-700' : 'hover:bg-slate-50 text-slate-700'
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 transition-colors ${
+                    isActive
+                      ? 'border-violet-600/60 bg-violet-950/60 text-violet-200'
+                      : 'border-transparent text-slate-300 hover:bg-[#1E1E2E]'
                   }`}
                 >
                   <button
@@ -255,15 +344,16 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="truncate text-xs font-semibold">{profile.formName}</div>
-                    <div className="truncate font-mono text-[11px] text-slate-500">
-                      {profile.trainNumber || 'Any'} · {profile.quota} · {profile.travelClass} · {profile.passengers.length} pax
+                    <div className="truncate font-mono text-[11px] text-slate-400">
+                      {profile.trainNumber || 'Any'} · {profile.quota} · {profile.travelClass} ·{' '}
+                      {profile.passengers.length} pax
                     </div>
                   </button>
                   {profiles.length > 1 && (
                     <button
                       type="button"
                       onClick={() => handleDeleteProfile(profile.id)}
-                      className="rounded p-1 text-slate-400 hover:text-red-600"
+                      className="rounded p-1 text-slate-500 hover:text-rose-400"
                       aria-label={`Delete ${profile.formName}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -276,27 +366,27 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
         </div>
 
         {/* Form Lock PIN & AES-256 Security */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="rounded-xl border border-violet-900/50 bg-[#141422] p-4 space-y-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" />
-            <h2 className="font-display text-sm font-semibold text-slate-900">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <h2 className="font-display text-sm font-semibold text-white">
               AES-256 &amp; Form Lock
             </h2>
           </div>
 
-          <p className="text-[11px] leading-relaxed text-slate-500">
-            Android Keystore encrypts credentials, passengers, and UPI IDs with AES-256-GCM.
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Android Keystore encrypts credentials, passengers, children, and UPI IDs with AES-256-GCM.
           </p>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-            <div className="text-[10px] font-medium text-slate-500">AES-256-GCM Ciphertext Preview</div>
-            <div className="mt-1 break-all font-mono text-[10px] text-slate-700">
+          <div className="rounded-lg border border-violet-900/50 bg-[#0B0B14] p-2.5">
+            <div className="text-[10px] font-medium text-slate-400">AES-256-GCM Ciphertext Preview</div>
+            <div className="mt-1 break-all font-mono text-[10px] text-violet-300">
               {aesCipherPreview || 'Encrypting...'}
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-slate-100 pt-3">
-            <label className="block text-[11px] font-medium text-slate-700">
+          <div className="space-y-2 border-t border-violet-950/80 pt-3">
+            <label className="block text-[11px] font-medium text-slate-300">
               {pinHash ? 'Update or Clear Form Lock PIN' : 'Enable Form Lock PIN (4+ digits)'}
             </label>
             <div className="flex items-center gap-2">
@@ -306,7 +396,7 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                 value={newPinInput}
                 onChange={(e) => setNewPinInput(e.target.value)}
                 placeholder="4-6 digit PIN"
-                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="w-full rounded-lg border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none"
               />
               <button
                 type="button"
@@ -319,7 +409,7 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                   setNewPinInput('');
                   onToast('Form Lock PIN enabled.');
                 }}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                className="rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500 whitespace-nowrap shrink-0"
               >
                 Set PIN
               </button>
@@ -330,7 +420,7 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                 <button
                   type="button"
                   onClick={onLockNow}
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="flex-1 rounded-lg border border-violet-800/60 bg-[#1E1E2E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-violet-500"
                 >
                   Lock Now
                 </button>
@@ -340,7 +430,7 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                     onSetPinLock(null);
                     onToast('Form Lock PIN disabled.');
                   }}
-                  className="flex-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                  className="flex-1 rounded-lg border border-rose-900/60 bg-rose-950/30 px-3 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-950/50"
                 >
                   Disable PIN
                 </button>
@@ -351,18 +441,18 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
       </aside>
 
       {/* Main Booking Form Editor */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+      <section className="rounded-xl border border-violet-900/50 bg-[#141422] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-violet-950/80 pb-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900">
+            <h2 className="font-display text-lg font-semibold text-white">
               {draft.formName}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Active form injected into WebView autofill.js and IRCTC Rail Connect Accessibility Service.
+            <p className="mt-0.5 text-xs text-slate-400">
+              Synced with dark-theme Android form, Save from Website, and Rail Connect Accessibility.
             </p>
           </div>
 
-          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+          <div className="flex items-center gap-1 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-1">
             <button
               type="button"
               onClick={() => {
@@ -371,11 +461,11 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
               }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 mode === 'form'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              Structured Form
+              Simple Form
             </button>
             <button
               type="button"
@@ -385,8 +475,8 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
               }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 mode === 'json'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-violet-600 text-white'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
               Raw JSON
@@ -396,179 +486,282 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
 
         {mode === 'form' ? (
           <div className="mt-6 space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <div className="sm:col-span-2 lg:col-span-1">
-                <label className="block text-xs font-medium text-slate-700">Form Name</label>
-                <input
-                  type="text"
-                  value={draft.formName}
-                  onChange={(e) => handleField('formName', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
+            {/* IRCTC Credentials Section */}
+            <div className="rounded-lg border border-violet-900/40 bg-[#0B0B14]/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                  IRCTC Login Details
+                </h3>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.loginManually)}
+                    onChange={(e) => handleField('loginManually', e.target.checked)}
+                    className="h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
+                  />
+                  Login manually (skip auto-fill)
+                </label>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">IRCTC Username</label>
-                <input
-                  type="text"
-                  value={draft.username}
-                  onChange={(e) => handleField('username', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">IRCTC Password</label>
-                <input
-                  type="text"
-                  value={draft.password}
-                  onChange={(e) => handleField('password', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Security Question Answer</label>
-                <input
-                  type="text"
-                  value={draft.securityAnswer}
-                  onChange={(e) => handleField('securityAnswer', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Origin Station</label>
-                <input
-                  type="text"
-                  value={draft.srcStation}
-                  onChange={(e) => handleField('srcStation', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Destination Station</label>
-                <input
-                  type="text"
-                  value={draft.dstStation}
-                  onChange={(e) => handleField('dstStation', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Train Number</label>
-                <input
-                  type="text"
-                  value={draft.trainNumber}
-                  onChange={(e) => handleField('trainNumber', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Journey Date</label>
-                <input
-                  type="date"
-                  value={draft.journeyDate}
-                  onChange={(e) => handleField('journeyDate', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Quota</label>
-                <select
-                  value={draft.quota}
-                  onChange={(e) => handleField('quota', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="TQ">Tatkal (TQ)</option>
-                  <option value="PT">Premium Tatkal (PT)</option>
-                  <option value="GN">General (GN)</option>
-                  <option value="LD">Ladies (LD)</option>
-                  <option value="SS">Lower Berth / Sr. Citizen (SS)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Travel Class</label>
-                <select
-                  value={draft.travelClass}
-                  onChange={(e) => handleField('travelClass', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="3A">AC 3 Tier (3A)</option>
-                  <option value="2A">AC 2 Tier (2A)</option>
-                  <option value="1A">First AC (1A)</option>
-                  <option value="3E">AC 3 Economy (3E)</option>
-                  <option value="SL">Sleeper (SL)</option>
-                  <option value="CC">AC Chair Car (CC)</option>
-                  <option value="2S">Second Sitting (2S)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">UPI / Payment App</label>
-                <select
-                  value={draft.upiApp}
-                  onChange={(e) => handleField('upiApp', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                >
-                  <option value="BHIM_UPI">BHIM / Direct UPI VPA</option>
-                  <option value="GPAY">Google Pay (GPay)</option>
-                  <option value="PHONEPE">PhonePe</option>
-                  <option value="PAYTM">Paytm</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">UPI VPA ID</label>
-                <input
-                  type="text"
-                  value={draft.upiVpa}
-                  onChange={(e) => handleField('upiVpa', e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-700">Optional GSTIN</label>
-                <input
-                  type="text"
-                  value={draft.gstin}
-                  onChange={(e) => handleField('gstin', e.target.value)}
-                  placeholder="27AAACR5055K1Z7"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                />
+              <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Form Label</label>
+                  <input
+                    type="text"
+                    value={draft.formName}
+                    onChange={(e) => handleField('formName', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Username</label>
+                  <input
+                    type="text"
+                    value={draft.username}
+                    onChange={(e) => handleField('username', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Password</label>
+                  <input
+                    type="text"
+                    value={draft.password}
+                    onChange={(e) => handleField('password', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Security Answer</label>
+                  <input
+                    type="text"
+                    value={draft.securityAnswer}
+                    onChange={(e) => handleField('securityAnswer', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-6 text-xs text-slate-700">
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={draft.autoUpgrade}
-                  onChange={(e) => handleField('autoUpgrade', e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
-                />
-                Consider for Auto Upgradation
-              </label>
-              <label className="flex cursor-pointer items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={draft.bookOnlyConfirm}
-                  onChange={(e) => handleField('bookOnlyConfirm', e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600"
-                />
-                Book only if confirm berths are allotted
-              </label>
+            {/* Journey & Timing Section */}
+            <div className="rounded-lg border border-violet-900/40 bg-[#0B0B14]/70 p-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                  Journey &amp; Availability Timing
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleSwapStations}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-violet-800/60 bg-[#1E1E2E] px-2.5 py-1 text-[11px] font-medium text-violet-200 hover:border-violet-500"
+                >
+                  <ArrowUpDown className="h-3 w-3" />
+                  Swap From / To
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">From Station</label>
+                  <input
+                    type="text"
+                    value={draft.srcStation}
+                    onChange={(e) => handleField('srcStation', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">To Station</label>
+                  <input
+                    type="text"
+                    value={draft.dstStation}
+                    onChange={(e) => handleField('dstStation', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Journey Date</label>
+                  <input
+                    type="date"
+                    value={draft.journeyDate}
+                    onChange={(e) => handleField('journeyDate', e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Boarding Stn (Optional)</label>
+                  <input
+                    type="text"
+                    value={draft.boardingStation || ''}
+                    onChange={(e) => handleField('boardingStation', e.target.value)}
+                    placeholder="Same as From Station"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Train No</label>
+                  <input
+                    type="text"
+                    value={draft.trainNumber}
+                    onChange={(e) => handleField('trainNumber', e.target.value)}
+                    className={`${inputClass} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Class</label>
+                  <select
+                    value={draft.travelClass}
+                    onChange={(e) => handleField('travelClass', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="2S">2S - Second Sitting</option>
+                    <option value="SL">SL - Sleeper</option>
+                    <option value="3E">3E - AC 3 Economy</option>
+                    <option value="3A">3A - AC 3 Tier</option>
+                    <option value="2A">2A - AC 2 Tier</option>
+                    <option value="1A">1A - First AC</option>
+                    <option value="CC">CC - AC Chair Car</option>
+                    <option value="EC">EC - Exec. Chair Car</option>
+                    <option value="EA">EA - Anubhuti Class</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Quota</label>
+                  <select
+                    value={draft.quota}
+                    onChange={(e) => handleField('quota', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="GN">GN - General</option>
+                    <option value="TQ">TQ - Tatkal</option>
+                    <option value="PT">PT - Premium Tatkal</option>
+                    <option value="HP">HP - Divyangjan</option>
+                    <option value="DP">DP - Duty Pass</option>
+                    <option value="LD">LD - Ladies</option>
+                    <option value="SS">SS - Senior Citizen</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Auto-Refresh Time</label>
+                  <select
+                    value={draft.autoRefreshSecond || '59:57'}
+                    onChange={(e) => handleField('autoRefreshSecond', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="59:55">59:55</option>
+                    <option value="59:56">59:56</option>
+                    <option value="59:57">59:57 (Recommended)</option>
+                    <option value="59:58">59:58</option>
+                    <option value="59:59">59:59</option>
+                    <option value="OFF">Off</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">
+                    Click Availability Trigger Mode
+                  </label>
+                  <select
+                    value={draft.availabilityMode || 'AT_10AM'}
+                    onChange={(e) =>
+                      handleField('availabilityMode', e.target.value as AvailabilityMode)
+                    }
+                    className={selectClass}
+                  >
+                    <option value="AT_8AM">At 8:00 AM (General ARP)</option>
+                    <option value="AT_10AM">At 10:00 AM (AC Tatkal)</option>
+                    <option value="AT_11AM">At 11:00 AM (SL Tatkal)</option>
+                    <option value="ON_LOAD">On Page Load (Instant)</option>
+                    <option value="MANUAL">Manual Only</option>
+                  </select>
+                </div>
+
+                <div className="flex items-end">
+                  <div className="flex w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-xs text-amber-300">
+                    <Clock className="h-4 w-4 shrink-0 text-amber-400" />
+                    <span>{getTimingHint(draft.availabilityMode, draft.autoRefreshSecond)}</span>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* Passengers Array */}
-            <div className="border-t border-slate-200 pt-6">
+            {/* Payment & Preferences */}
+            <div className="rounded-lg border border-violet-900/40 bg-[#0B0B14]/70 p-4 space-y-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-violet-300">
+                Payment &amp; Booking Rules
+              </h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">UPI / Payment App</label>
+                  <select
+                    value={draft.upiApp}
+                    onChange={(e) => handleField('upiApp', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="BHIM_UPI">BHIM / Direct UPI VPA</option>
+                    <option value="GPAY">Google Pay (GPay)</option>
+                    <option value="PHONEPE">PhonePe</option>
+                    <option value="PAYTM">Paytm</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">UPI VPA ID</label>
+                  <input
+                    type="text"
+                    value={draft.upiVpa}
+                    onChange={(e) => handleField('upiVpa', e.target.value)}
+                    className={`${inputClass} font-mono`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Optional GSTIN</label>
+                  <input
+                    type="text"
+                    value={draft.gstin}
+                    onChange={(e) => handleField('gstin', e.target.value)}
+                    placeholder="27AAACR5055K1Z7"
+                    className={`${inputClass} font-mono`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-6 text-xs text-slate-300">
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draft.autoUpgrade}
+                    onChange={(e) => handleField('autoUpgrade', e.target.checked)}
+                    className="h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
+                  />
+                  Consider for Auto Upgradation
+                </label>
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draft.bookOnlyConfirm}
+                    onChange={(e) => handleField('bookOnlyConfirm', e.target.checked)}
+                    className="h-4 w-4 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
+                  />
+                  Book only if confirm berths are allotted
+                </label>
+              </div>
+            </div>
+
+            {/* Adult Passengers Array */}
+            <div className="border-t border-violet-950/80 pt-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="font-display text-sm font-semibold text-slate-900">
-                    Passengers ({draft.passengers.length}/6)
+                  <h3 className="font-display text-sm font-semibold text-white">
+                    Passenger Details ({draft.passengers.length}/6)
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    autofill.js automatically expands passenger rows via add_psgn_btn.
+                  <p className="text-xs text-slate-400">
+                    autofill.js expands rows automatically and fills Opt Berth, Nationality, Berth, and Meal.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleAddPassenger}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-700/60 bg-violet-950/50 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-900/50 whitespace-nowrap shrink-0"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Passenger
@@ -579,80 +772,218 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                 {draft.passengers.map((psgn, index) => (
                   <div
                     key={index}
-                    className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-12"
+                    className="space-y-3 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4"
                   >
-                    <div className="sm:col-span-4">
-                      <label className="block text-[11px] font-medium text-slate-600">Name</label>
-                      <input
-                        type="text"
-                        value={psgn.name}
-                        onChange={(e) => handlePassengerChange(index, 'name', e.target.value)}
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-4">
+                        <label className="block text-[11px] font-medium text-slate-400">Name</label>
+                        <input
+                          type="text"
+                          value={psgn.name}
+                          onChange={(e) => handlePassengerChange(index, 'name', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-400">Age</label>
+                        <input
+                          type="number"
+                          value={psgn.age}
+                          onChange={(e) =>
+                            handlePassengerChange(index, 'age', parseInt(e.target.value || '0', 10))
+                          }
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-400">Gender</label>
+                        <select
+                          value={psgn.gender}
+                          onChange={(e) => handlePassengerChange(index, 'gender', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="M">Male</option>
+                          <option value="F">Female</option>
+                          <option value="T">Trans</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-400">Berth</label>
+                        <select
+                          value={psgn.berth}
+                          onChange={(e) => handlePassengerChange(index, 'berth', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="NP">No Choice</option>
+                          <option value="LB">Lower (LB)</option>
+                          <option value="MB">Middle (MB)</option>
+                          <option value="UB">Upper (UB)</option>
+                          <option value="SL">Side Lower (SL)</option>
+                          <option value="SU">Side Upper (SU)</option>
+                        </select>
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-[11px] font-medium text-slate-400">Meal</label>
+                        <select
+                          value={psgn.meal || 'V'}
+                          onChange={(e) => handlePassengerChange(index, 'meal', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-1.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="V">Veg</option>
+                          <option value="N">Non-Veg</option>
+                          <option value="D">None</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end justify-end sm:col-span-1">
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePassenger(index)}
+                          disabled={draft.passengers.length <= 1}
+                          className="rounded-md p-2 text-slate-500 transition-colors hover:bg-rose-950/50 hover:text-rose-400 disabled:opacity-40"
+                          aria-label={`Remove passenger ${index + 1}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-600">Age</label>
-                      <input
-                        type="number"
-                        value={psgn.age}
-                        onChange={(e) =>
-                          handlePassengerChange(index, 'age', parseInt(e.target.value || '0', 10))
-                        }
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-600">Gender</label>
-                      <select
-                        value={psgn.gender}
-                        onChange={(e) => handlePassengerChange(index, 'gender', e.target.value)}
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      >
-                        <option value="M">M</option>
-                        <option value="F">F</option>
-                        <option value="T">T</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-medium text-slate-600">Berth</label>
-                      <select
-                        value={psgn.berth}
-                        onChange={(e) => handlePassengerChange(index, 'berth', e.target.value)}
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      >
-                        <option value="LB">LB</option>
-                        <option value="MB">MB</option>
-                        <option value="UB">UB</option>
-                        <option value="SL">SL</option>
-                        <option value="SU">SU</option>
-                      </select>
-                    </div>
-                    <div className="sm:col-span-1">
-                      <label className="block text-[11px] font-medium text-slate-600">Meal</label>
-                      <select
-                        value={psgn.meal || 'V'}
-                        onChange={(e) => handlePassengerChange(index, 'meal', e.target.value)}
-                        className="mt-1 w-full rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
-                      >
-                        <option value="V">Veg</option>
-                        <option value="N">Non-Veg</option>
-                        <option value="D">None</option>
-                      </select>
-                    </div>
-                    <div className="flex items-end justify-end sm:col-span-1">
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePassenger(index)}
-                        disabled={draft.passengers.length <= 1}
-                        className="rounded-md p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                        aria-label={`Remove passenger ${index + 1}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+
+                    <div className="grid grid-cols-1 gap-3 border-t border-violet-950/70 pt-3 sm:grid-cols-4">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400">Nationality</label>
+                        <input
+                          type="text"
+                          value={psgn.nationality || 'India'}
+                          onChange={(e) =>
+                            handlePassengerChange(index, 'nationality', e.target.value)
+                          }
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1 text-xs text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400">Concession</label>
+                        <select
+                          value={psgn.concession || 'NO'}
+                          onChange={(e) =>
+                            handlePassengerChange(index, 'concession', e.target.value)
+                          }
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1 text-xs text-white focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="NO">None</option>
+                          <option value="SR_CITIZEN">Senior Citizen</option>
+                          <option value="HP">Divyangjan</option>
+                        </select>
+                      </div>
+                      <label className="flex items-end gap-2 pb-1 text-xs text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={psgn.optBerth ?? true}
+                          onChange={(e) =>
+                            handlePassengerChange(index, 'optBerth', e.target.checked)
+                          }
+                          className="h-3.5 w-3.5 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
+                        />
+                        Opt Berth
+                      </label>
+                      <label className="flex items-end gap-2 pb-1 text-xs text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(psgn.bedRoll)}
+                          onChange={(e) =>
+                            handlePassengerChange(index, 'bedRoll', e.target.checked)
+                          }
+                          className="h-3.5 w-3.5 rounded border-violet-800 bg-[#1E1E2E] text-violet-600"
+                        />
+                        Bed Roll (Garib Rath)
+                      </label>
                     </div>
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* Child Details Array */}
+            <div className="border-t border-violet-950/80 pt-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Baby className="h-4 w-4 text-violet-400" />
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-white">
+                      Child Details ({childrenList.length}/2)
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Optional infant/child travelers under 5 years without berth.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddChild}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-700/60 bg-violet-950/50 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-900/50 whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Child
+                </button>
+              </div>
+
+              {childrenList.length > 0 && (
+                <div className="mt-3 space-y-2.5">
+                  {childrenList.map((child, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 gap-3 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-3.5 sm:grid-cols-12"
+                    >
+                      <div className="sm:col-span-5">
+                        <label className="block text-[11px] font-medium text-slate-400">
+                          Child Name
+                        </label>
+                        <input
+                          type="text"
+                          value={child.name}
+                          onChange={(e) => handleChildChange(idx, 'name', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-medium text-slate-400">
+                          Age (0-4 yrs)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={4}
+                          value={child.age}
+                          onChange={(e) =>
+                            handleChildChange(idx, 'age', parseInt(e.target.value || '0', 10))
+                          }
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-3 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-medium text-slate-400">Gender</label>
+                        <select
+                          value={child.gender}
+                          onChange={(e) => handleChildChange(idx, 'gender', e.target.value)}
+                          className="mt-1 w-full rounded-md border border-violet-900/60 bg-[#1E1E2E] px-2.5 py-1.5 text-sm text-white focus:border-violet-500 focus:outline-none"
+                        >
+                          <option value="M">Male</option>
+                          <option value="F">Female</option>
+                          <option value="T">Trans</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end justify-end sm:col-span-1">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChild(idx)}
+                          className="rounded-md p-2 text-slate-500 hover:bg-rose-950/50 hover:text-rose-400"
+                          aria-label={`Remove child ${idx + 1}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : (
@@ -665,20 +996,20 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
               }}
               rows={20}
               spellCheck={false}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 p-4 font-mono text-xs leading-relaxed text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="w-full rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4 font-mono text-xs leading-relaxed text-slate-100 focus:border-violet-500 focus:outline-none"
             />
-            {jsonError && <p className="mt-2 text-xs font-medium text-red-600">{jsonError}</p>}
+            {jsonError && <p className="mt-2 text-xs font-medium text-rose-400">{jsonError}</p>}
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-violet-950/80 pt-4">
           <button
             type="button"
             onClick={() => {
               onSaveProfiles(DEFAULT_PROFILES, DEFAULT_PROFILES[0].id);
               onToast('Restored default booking forms.');
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg border border-violet-800/60 bg-[#1E1E2E] px-4 py-2 text-xs font-medium text-slate-200 hover:border-violet-500 hover:text-white whitespace-nowrap shrink-0"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset All Forms
@@ -687,7 +1018,7 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
           <button
             type="button"
             onClick={handleSaveForm}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-5 py-2 text-xs font-medium text-white hover:bg-violet-500 whitespace-nowrap shrink-0"
           >
             <Save className="h-3.5 w-3.5" />
             Save Encrypted Form
