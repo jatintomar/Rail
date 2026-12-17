@@ -2,6 +2,7 @@
   if (location.origin !== "https://www.irctc.co.in") return null;
   // Never serialize a DOM node, URL, error message, input value or profile.
   const key = "__railDiagnosticsV1";
+  if (!Array.isArray(window.__railExecution)) window.__railExecution = [];
   const classes = /^(?:SL|[123]A|3E|2S|CC|EC|EA)$/;
   function control(node) {
     const text = (node?.innerText || "").trim().toUpperCase();
@@ -40,6 +41,24 @@
         /not defined/i.test(e.message) ? "undefined_symbol" :
         /syntax/i.test(e.message) ? "syntax" : "unknown";
       const source = /(?:^|\/)rail-autofill\.js$/.test(e.filename || "") ? "autofill" : !e.filename ? "unknown" : e.filename.startsWith(location.origin + "/") ? "site" : "external";
+      try {
+        // Retain only source categories and numeric positions, never full URLs or messages.
+        const frames = [];
+        for (const line of String(e.error?.stack || "").split("\n").slice(1,12)) {
+          const pos = line.match(/:(\d{1,7}):(\d{1,7})\)?$/);
+          if (!pos) continue;
+          const category = line.includes("rail-autofill.js:") ? "autofill" :
+            line.includes(location.origin + "/") ? "site" : "external";
+          frames.push(category + ":" + pos[1] + ":" + pos[2]);
+          if (frames.length === 4) break;
+        }
+        const buffer = window.__railExecution;
+        if (Array.isArray(buffer)) {
+          if (buffer.length >= 96) buffer.shift();
+          buffer.push({stage:"page",reason:"exception",at:Date.now(),frames,
+            kind:e.error instanceof TypeError ? "type" : "other"});
+        }
+      } catch (_) {}
       record(e.error instanceof TypeError ? "type_error" : "js_error",
         [reason,source,e.lineno || 0,e.colno || 0].join(":"));
     }
@@ -49,12 +68,14 @@
     listeners.forEach(([name,fn]) => window.addEventListener(name,fn,true));
     state.stop = () => {
       listeners.forEach(([name,fn]) => window.removeEventListener(name,fn,true));
+      delete window.__railExecution;
       delete window[key];
     };
   }
   const route = ["train-search","train-list","passenger","review","payment"]
     .find(name => location.pathname.includes(name)) || "other";
   const report = {route, events: window[key].events.splice(0), fields: [], errors: []};
+  report.execution = window.__railExecution.splice(0,96);
   report.details = window[key].details.splice(0);
   report.loadMs = Math.round(window.performance?.getEntriesByType?.("navigation")?.[0]?.loadEventEnd || 0);
   report.controls = [];
