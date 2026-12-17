@@ -983,8 +983,10 @@
   }
 
   function betaPage(name) {
-    return !globalScope.__TATKAL_SIMULATOR_MODE__ &&
-      (globalScope.location.pathname || "").replace(/\/$/, "") === "/eticket/" + name;
+    if (globalScope.__TATKAL_SIMULATOR_MODE__) return false;
+    var path = (globalScope.location.pathname || "").replace(/\/$/, "");
+    if (name === "train-list") return /^\/eticket\/train-list(?:ing)?(?:\/|$)/i.test(path);
+    return path === "/eticket/" + name;
   }
 
   function loginOverlay(scope) {
@@ -1091,7 +1093,7 @@
         if (!card) { railTrace(side,"missing"); return waitForRender(); }
         if (stationMatches(card, item[2])) { railTrace(side,"match"); continue; }
         state.stable = 0;
-        if (state.tries[i] >= 3 || isUserLockedNode(card)) {
+        if (state.tries[i] >= 3 || isUserLockedNode(card) || (globalScope.__railManualFields && globalScope.__railManualFields[side])) {
           railTrace(side,state.tries[i] >= 3 ? "limit" : "locked");
           return stop();
         }
@@ -1105,6 +1107,7 @@
       }
       if (!dateMatches(journeyDateCard(scope), config.journeyDate)) {
         state.stable = 0;
+        if (globalScope.__railManualFields && globalScope.__railManualFields.date) return stop();
         if (!journeyDateCard(scope)) { railTrace("date","missing"); return waitForRender(); }
         if (state.tries[2] >= 2) { railTrace("date","limit"); return stop(); }
         railTrace("date","attempt");
@@ -1991,6 +1994,14 @@
     return Boolean(chosenCell);
   }
 
+  function matchingTrainPanel(node, scope, train) {
+    for (var el = node.parentElement; el && el !== scope.body; el = el.parentElement) {
+      var numbers = (el.innerText || "").match(/\b\d{5}\b/g) || [];
+      if (numbers.length) return numbers.length === 1 && numbers[0] === train ? el : null;
+    }
+    return null;
+  }
+
   function selectListedClass(scope, config, report) {
     railTrace("train","check");
     var train = String(config.trainNumber || "").trim();
@@ -2003,13 +2014,7 @@
     var buttons = Array.from(scope.querySelectorAll('button,[role="button"],a')).filter(function (node) {
       return isVisible(node) && !node.disabled && node.getAttribute("aria-disabled") !== "true";
     });
-    function trainPanel(node) {
-      for (var el = node.parentElement; el && el !== scope.body; el = el.parentElement) {
-        var numbers = (el.innerText || "").match(/\b\d{5}\b/g) || [];
-        if (numbers.length) return numbers.length === 1 && numbers[0] === train ? el : null;
-      }
-      return null;
-    }
+    function trainPanel(node) { return matchingTrainPanel(node, scope, train); }
     function label(node) { return (node.innerText || node.textContent || "").trim(); }
     var availability = buttons.filter(function (btn) {
       return /^(check|get)\s+availability$/i.test(label(btn)) && trainPanel(btn);
@@ -2017,14 +2022,15 @@
     var key = [train,cls,config.journeyDate,config.srcStation,config.dstStation].join("|");
     if (config.availabilityMode !== "ON_LOAD") return railTrace("availability","mode");
     railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
-    if (availability.length === 1 && globalScope.__railAvailability !== key) {
+    if (globalScope.__railManualBook || globalScope.__railDifferentTrain || (globalScope.__railManualClass && globalScope.__railManualClass !== cls)) return;
+    if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
       globalScope.__railAvailability = key;
       railTrace("availability","click_attempt");
       availability[0].click();
       report.clickedActions.push("check_availability:" + train);
       return;
     }
-    if (availability.length) return;
+    if (availability.length && !globalScope.__railManualAvailability) return;
     var matches = [];
     var classCode = /\b(?:SL|[123]A|3E|2S|CC|EC|EA)\b/g;
     buttons.forEach(function (btn) {
@@ -2196,7 +2202,8 @@
     var modalScope = modalRoot && modalRoot.querySelector && modalRoot.querySelector("button") ? modalRoot : scope;
 
     var pax = passengers[idx] || {};
-    if (identityField(nameInput) || isUserLockedNode(nameInput) ||
+    if (identityField(nameInput) ||
+        (isUserLockedNode(nameInput) && normalized(nameInput.value) !== normalized(pax.name)) ||
         (nameInput.value && normalized(nameInput.value) !== normalized(pax.name))) return true;
     if (/\b(edit passenger|save passenger)\b/i.test(modalScope.innerText || "") &&
         !/\badd passenger\b/i.test(modalScope.innerText || "")) return true;
@@ -2282,7 +2289,9 @@
 
     function readyToAdd() {
       if (globalScope.__railPassengerFlow !== flow || globalScope.location.href !== flow.href ||
-          !nameInput.isConnected || !ageInput || !ageInput.isConnected || isUserLockedNode(ageInput) ||
+          !nameInput.isConnected || !ageInput || !ageInput.isConnected ||
+          (isUserLockedNode(ageInput) && ageInput === scope.activeElement) ||
+          (isUserLockedNode(nameInput) && nameInput === scope.activeElement) ||
           normalized(nameInput.value) !== normalized(pax.name) || Number(ageInput.value) !== Number(pax.age)) return false;
       if (Array.from(modalScope.querySelectorAll("input,select")).some(function (el) {
         return isVisible(el) && (identityField(el) || el.type === "date");
@@ -2594,6 +2603,13 @@
       if (globalScope.__tatkalLastHref !== globalScope.location.href || globalScope.__railConfigKey !== key) {
         clearJourneyWait();
         railTrace("run",globalScope.__tatkalLastHref !== globalScope.location.href ? "navigation" : "profile_change");
+        clearManualResume();
+        globalScope.__railManualFields = null;
+        globalScope.__railManualBook = false;
+        globalScope.__railManualAvailability = false;
+        globalScope.__railDifferentTrain = false;
+        globalScope.__railManualClass = "";
+        globalScope.__tatkalLastStationTouchAt = 0;
         globalScope.__railConfigKey = key;
         globalScope.__railPendingSearch = null;
         cancelPendingStationQueue();
@@ -2668,6 +2684,7 @@
     for (var i = 0; i < scalarMappings.length; i++) {
       var item = scalarMappings[i];
       if (item.key === "journey_date" && !classicSearch) continue;
+      if (journeyPage && item.key === "quota_select" && globalScope.__railManualFields && globalScope.__railManualFields.quota) continue;
       if (item.value === undefined || item.value === null || item.value === "") {
         report.skippedKeys.push(item.key);
         continue;
@@ -2751,12 +2768,125 @@
     return false;
   }
 
+  function clearManualResume() {
+    clearTimeout(globalScope.__railManualTimer);
+    globalScope.__railManualTimer = null;
+  }
+
+  // A manual edit cancels pending work immediately. Resume only after the field
+  // is committed, even when the UI changes only a value and not the DOM tree.
+  function scheduleManualResume(scope) {
+    clearManualResume();
+    if (globalScope.__tatkalManualPaused || !globalScope.__tatkalLastConfig) return;
+    var href = globalScope.location.href;
+    var key = globalScope.__railConfigKey;
+    var attempts = 0;
+    function resume() {
+      globalScope.__railManualTimer = null;
+      if (globalScope.__tatkalManualPaused || href !== globalScope.location.href ||
+          key !== globalScope.__railConfigKey || !globalScope.__tatkalLastConfig) return;
+      var active = scope.activeElement;
+      var editing = active && active.matches && active.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]') &&
+        isVisible(active) && isUserLockedNode(active);
+      var popup = betaPage("train-search") && Array.from(scope.querySelectorAll(
+        '[role=listbox], [role=grid], .p-autocomplete-panel, .p-datepicker'
+      )).some(isVisible);
+      if (editing || popup || wasStationOverlayRecentlyTouched()) {
+        if (++attempts < 16) globalScope.__railManualTimer = setTimeout(resume, 250);
+        return;
+      }
+      railTrace("queue","resume");
+      runAutoFill(globalScope.__tatkalLastConfig, globalScope.__tatkalLastSelectors, scope);
+    }
+    globalScope.__railManualTimer = setTimeout(resume, 400);
+  }
+
+  function manualJourneyField(node) {
+    for (var el = node, i = 0; el && i < 6; el = el.parentElement, i++) {
+      var text = (el.innerText || "").trim();
+      var match = text.length < 130 && text.match(/^(from|to|date|quota)\b/i);
+      if (match) return match[1].toLowerCase();
+    }
+    return "";
+  }
+
+  function deferJourney(scope, field) {
+    var edits = globalScope.__railManualFields || (globalScope.__railManualFields = {});
+    if (field) {
+      edits[field] = true;
+      // A correction after a rejected search may submit once again.
+      if (hasInvalidStationAlert(scope,"src_station") || hasInvalidStationAlert(scope,"dst_station")) {
+        globalScope.__tatkalOnLoadSearchedUrl = null;
+      }
+    }
+    globalScope.__tatkalLastStationTouchAt = Date.now();
+    globalScope.__railPendingSearch = null;
+    cancelPendingStationQueue();
+    clearJourneyWait();
+    // Allow downstream steps their own retries, never re-open a field the
+    // user is working on or restart an exhausted earlier step.
+    var state = globalScope.__railJourney;
+    if (state && field) {
+      state.stable = 0;
+      if (field === "from") state.tries[1] = 0;
+      if (field === "from" || field === "to") state.tries[2] = 0;
+    }
+    scheduleManualResume(scope);
+  }
+
+  function onManualClick(ev, scope) {
+    if (!ev.isTrusted || globalScope.__tatkalManualPaused || !ev.target.closest) return;
+    var node = ev.target.closest("button,a,[role=button],[role=option],[role=gridcell]") || ev.target;
+    var text = normalized(node.innerText || node.textContent);
+    if (betaPage("train-search")) {
+      if (/^(SEARCH TRAINS|FIND TRAINS|SEARCH)$/.test(text)) {
+        clearManualResume();
+        cancelPendingStationQueue();
+        globalScope.__railPendingSearch = null;
+        globalScope.__tatkalOnLoadSearchedUrl = globalScope.location.href;
+        return;
+      }
+      var field = node.closest("[role=gridcell],[role=grid]") ? "date" : manualJourneyField(node);
+      if (field || node.closest("[role=option],[role=listbox]") || wasStationOverlayRecentlyTouched()) {
+        deferJourney(scope, field);
+      }
+      return;
+    }
+    if (betaPage("train-list")) {
+      if (/^BOOK( NOW)?$/.test(text)) {
+        globalScope.__railManualBook = true;
+        clearManualResume();
+        return;
+      }
+      if (/^(CHECK|GET|REFRESH) AVAILABILITY$/.test(text)) {
+        var config = globalScope.__tatkalLastConfig || {};
+        globalScope.__railDifferentTrain = !matchingTrainPanel(node,scope,String(config.trainNumber || "").trim());
+        globalScope.__railManualAvailability = true;
+        scheduleManualResume(scope);
+      } else if (/^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(text)) {
+        globalScope.__railDifferentTrain = !matchingTrainPanel(node,scope,String((globalScope.__tatkalLastConfig || {}).trainNumber || "").trim());
+        globalScope.__railManualClass = text;
+        scheduleManualResume(scope);
+      }
+    } else if (/^(ADD PASSENGER|SAVE PASSENGER|NEW PASSENGER)$/.test(text)) {
+      scheduleManualResume(scope);
+    }
+  }
+
   function ensureSpaObserver(scope) {
     if (globalScope.__tatkalSpaObserverInstalled) return;
     var targetNode = (scope && scope.body) || document.body;
     if (!targetNode || typeof MutationObserver === "undefined") return;
 
     globalScope.__tatkalSpaObserverInstalled = true;
+    targetNode.addEventListener("click", function (ev) { onManualClick(ev,scope); },true);
+    targetNode.addEventListener("focusout", function (ev) {
+      if (!ev.isTrusted || !isUserLockedNode(ev.target) || globalScope.__tatkalManualPaused) return;
+      if ((betaPage("train-search") && globalScope.__railManualFields) ||
+          ev.target.matches && ev.target.matches("select,input[placeholder*='age' i],input[placeholder*='full name' i]")) {
+        scheduleManualResume(scope);
+      }
+    },true);
 
     // Only lock the specific input/select/textarea user actually edits (NEVER pause autofill when clicking navigation/modal buttons)
     var editEvents = ["input", "change", "keydown"];
@@ -2770,9 +2900,12 @@
           if (tag === "input" || tag === "select" || tag === "textarea") {
             ev.target.setAttribute("data-user-edited", "true");
             var sig = ((ev.target.getAttribute("placeholder") || "") + " " + (ev.target.getAttribute("aria-label") || "")).toLowerCase();
-            if (/station|search|from|to/.test(sig)) {
-              globalScope.__tatkalLastStationTouchAt = Date.now();
-              cancelPendingStationQueue();
+            if (globalScope.__tatkalManualPaused) return;
+            if (betaPage("train-search") && /station|search|\bfrom\b|\bto\b/.test(sig)) {
+              deferJourney(scope, manualJourneyField(ev.target));
+            } else if (ev.type === "change" && !identityField(ev.target) &&
+                /nationality|citizenship|passengerCountry|passengerName|full name|\bage\b|passengerAge/i.test(fieldIdentity(ev.target))) {
+              scheduleManualResume(scope);
             }
           }
         },
@@ -2794,8 +2927,9 @@
           var txt = (card.innerText || "").replace(/\s+/g, " ").trim();
           if (/^(from|to|date|quota)\b/i.test(txt) && txt.length < 90) {
             card.setAttribute("data-user-edited", "true");
-            globalScope.__tatkalLastStationTouchAt = Date.now();
-            cancelPendingStationQueue();
+            if (betaPage("train-search") && !globalScope.__tatkalManualPaused) {
+              deferJourney(scope, manualJourneyField(card));
+            }
           }
         }
       },
@@ -2832,6 +2966,7 @@
   }
 
   globalScope.__tatkalStopJourney = function () {
+    clearManualResume();
     clearJourneyWait();
     cancelPendingStationQueue();
     globalScope.__railJourney = null;
