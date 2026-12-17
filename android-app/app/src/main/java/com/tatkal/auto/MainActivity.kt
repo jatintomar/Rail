@@ -149,6 +149,7 @@ class MainActivity : AppCompatActivity() {
     private var isFormsUnlockedThisSession = false
     private var suppressProfileSelectionEvent = false
     private var suppressStationAutocomplete = false
+    private var webGeneration = 0L
     private var isWebAutoFillPaused = false
     private var scheduledTriggerKeyFired: String = ""
 
@@ -566,7 +567,7 @@ class MainActivity : AppCompatActivity() {
         btnBookNow.setOnClickListener {
             if (saveFormFromUi()) {
                 scheduledTriggerKeyFired = ""
-                openLiveBookingWebView(autoRunCaptureHint = false)
+                openLiveBookingWebView(autoRunCaptureHint = false, freshBooking = true)
             }
         }
     }
@@ -1425,7 +1426,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null) {
+    private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null, freshBooking: Boolean = false) {
         val profile = formProfileManager.getActiveProfile()
         val srcCode = formProfileManager.extractStationCode(profile.optString("srcStation"))
         val dstCode = formProfileManager.extractStationCode(profile.optString("dstStation"))
@@ -1439,8 +1440,11 @@ class MainActivity : AppCompatActivity() {
         val safeUrl = (overrideUrl ?: storedUrl).let {
             if (it.contains("/eticket", ignoreCase = true)) it else DEFAULT_URL
         }
-        if (webView.url.isNullOrBlank() || overrideUrl != null) {
+        if (freshBooking || webView.url.isNullOrBlank() || overrideUrl != null) {
+            webGeneration++
             webView.loadUrl(safeUrl)
+        } else if (!isWebAutoFillPaused) {
+            injectAndRunAutoFill()
         }
         if (autoRunCaptureHint) {
             executeFormCapture()
@@ -1518,28 +1522,34 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                webGeneration++
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 cookieManager.flush()
+                if (url != webView.url || !webBookingOverlay.isShown) return
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                     injectAndRunAutoFill()
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 700L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1850L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 3600L)
+                    scheduleAutoFill(700L)
+                    scheduleAutoFill(1850L)
+                    scheduleAutoFill(3600L)
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 400L)
-                    clockHandler.postDelayed({ if (!isWebAutoFillPaused) injectAndRunAutoFill() }, 1200L)
+                    scheduleAutoFill(400L)
+                    scheduleAutoFill(1200L)
                 }
             }
         }
 
         btnCloseWebBooking.setOnClickListener {
-            webBookingOverlay.visibility = View.GONE
+            closeBookingOverlay()
         }
 
         btnToggleAutoFill.setOnClickListener {
@@ -1553,6 +1563,7 @@ class MainActivity : AppCompatActivity() {
                 null
             )
             if (isWebAutoFillPaused) {
+                webView.evaluateJavascript("if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
                 Toast.makeText(this, "Manual Mode: Touch & fill any field freely", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Auto-Fill Active", Toast.LENGTH_SHORT).show()
@@ -1691,8 +1702,23 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(jsCall, null)
     }
 
+    private fun scheduleAutoFill(delay: Long) {
+        val generation = webGeneration
+        clockHandler.postDelayed({
+            if (generation == webGeneration) injectAndRunAutoFill()
+        }, delay)
+    }
+
+    private fun closeBookingOverlay() {
+        webGeneration++
+        webView.evaluateJavascript("window.__tatkalManualPaused = true; if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
+        webBookingOverlay.visibility = View.GONE
+    }
+
     private fun injectAndRunAutoFill() {
-        if (isWebAutoFillPaused) return
+        if (isWebAutoFillPaused || !webBookingOverlay.isShown || isFinishing || isDestroyed) return
+        val origin = android.net.Uri.parse(webView.url ?: return)
+        if (origin.scheme != "https" || origin.host != "www.irctc.co.in" || origin.port !in listOf(-1,443)) return
         val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
             cachedAutoFillJs = it
         }
@@ -1700,6 +1726,7 @@ class MainActivity : AppCompatActivity() {
         val savedSelectorsJson = selectorManager.getSelectorsJson()
 
         val jsCall = buildString {
+            append("if (window.location.origin === 'https://www.irctc.co.in') {\n")
             append("window.__tatkalManualPaused = ")
             append(isWebAutoFillPaused)
             append(";\n")
@@ -1710,7 +1737,7 @@ class MainActivity : AppCompatActivity() {
             append(JSONObject.quote(userConfigJson))
             append(", ")
             append(JSONObject.quote(savedSelectorsJson))
-            append("); }")
+            append("); } }\n//# sourceURL=rail-autofill.js")
         }
 
         webView.evaluateJavascript(jsCall, null)
@@ -1850,7 +1877,7 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 when {
                     webBookingOverlay.visibility == View.VISIBLE && webView.canGoBack() -> webView.goBack()
-                    webBookingOverlay.visibility == View.VISIBLE -> webBookingOverlay.visibility = View.GONE
+                    webBookingOverlay.visibility == View.VISIBLE -> closeBookingOverlay()
                     trainPickerOverlay.visibility == View.VISIBLE -> trainPickerOverlay.visibility = View.GONE
                     tabLayout.selectedTabPosition != 0 -> tabLayout.getTabAt(0)?.select()
                     else -> {
