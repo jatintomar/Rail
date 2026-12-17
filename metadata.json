@@ -1,0 +1,6 @@
+{
+  "name": "TatkalAuto DOM Scanner Studio",
+  "description": "Android WebView Auto-Fill Mini APK upgrade (com.tatkal.auto) with One-Click Automatic DOM Selector Scanner, Code Studio, and Live Angular Simulator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

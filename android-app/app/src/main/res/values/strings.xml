@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TatkalAuto</string>
+    <string name="tab_webview">WebView</string>
+    <string name="tab_forms">Saved Forms</string>
+    <string name="tab_tools">Rail Tools</string>
+    <string name="btn_auto_scan">Auto-Scan</string>
+    <string name="btn_view_selectors">View Selectors</string>
+    <string name="accessibility_service_label">TatkalAuto Rail Connect Helper</string>
+    <string name="accessibility_service_desc">Automatically fills saved passenger, journey, and payment details inside the IRCTC Rail Connect app.</string>
+    <string name="form_lock_title">Form Lock PIN</string>
+    <string name="unlock_forms">Unlock Saved Forms</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">তৎকালঅটো</string>
+    <string name="tab_webview">ওয়েবভিউ</string>
+    <string name="tab_forms">সংরক্ষিত ফর্ম</string>
+    <string name="tab_tools">রেল টুলস</string>
+    <string name="btn_auto_scan">অটো-স্ক্যান</string>
+    <string name="btn_view_selectors">সিলেক্টর দেখুন</string>
+    <string name="accessibility_service_label">তৎকালঅটো রেল কানেক্ট সহায়ক</string>
+    <string name="accessibility_service_desc">IRCTC রেল কানেক্ট অ্যাপে সংরক্ষিত যাত্রী এবং পেমেন্টের তথ্য স্বয়ংক্রিয়ভাবে পূরণ করে।</string>
+    <string name="form_lock_title">ফর্ম লক পিন</string>
+    <string name="unlock_forms">ফর্ম আনলক করুন</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">तत्कालऑटो</string>
+    <string name="tab_webview">वेबव्यू</string>
+    <string name="tab_forms">सहेजे गए फ़ॉर्म</string>
+    <string name="tab_tools">रेल टूल्स</string>
+    <string name="btn_auto_scan">ऑटो-स्कैन</string>
+    <string name="btn_view_selectors">सेलेक्टर्स देखें</string>
+    <string name="accessibility_service_label">तत्कालऑटो रेल कनेक्ट सहायक</string>
+    <string name="accessibility_service_desc">IRCTC रेल कनेक्ट ऐप में सहेजे गए यात्री, यात्रा और भुगतान विवरण अपने आप भरता है।</string>
+    <string name="form_lock_title">फ़ॉर्म लॉक पिन</string>
+    <string name="unlock_forms">फ़ॉर्म अनलॉक करें</string>
+</resources>

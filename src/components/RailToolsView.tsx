@@ -1,0 +1,218 @@
+import React, { useEffect, useState } from 'react';
+import { Accessibility, Clock, ExternalLink, Search, Train } from 'lucide-react';
+import { BookingFormProfile } from '../data/androidFiles';
+
+interface RailToolsViewProps {
+  activeProfile: BookingFormProfile;
+  onLaunchInSimulator: () => void;
+}
+
+interface CountdownParts {
+  istFormatted: string;
+  acRemaining: string;
+  slRemaining: string;
+  acOpenNow: boolean;
+  slOpenNow: boolean;
+}
+
+function computeIstCountdown(): CountdownParts {
+  const now = new Date();
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  const istNow = new Date(utcMs + 5.5 * 3600 * 1000);
+
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const istFormatted = `${pad(istNow.getHours())}:${pad(istNow.getMinutes())}:${pad(istNow.getSeconds())} IST`;
+
+  const formatDiff = (targetHour: number) => {
+    const target = new Date(istNow);
+    target.setHours(targetHour, 0, 0, 0);
+    if (istNow.getTime() >= target.getTime()) {
+      target.setDate(target.getDate() + 1);
+    }
+    const diffSec = Math.max(0, Math.floor((target.getTime() - istNow.getTime()) / 1000));
+    const hrs = Math.floor(diffSec / 3600);
+    const mins = Math.floor((diffSec % 3600) / 60);
+    const secs = diffSec % 60;
+    return `${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s`;
+  };
+
+  const acOpenNow = istNow.getHours() === 10 && istNow.getMinutes() < 30;
+  const slOpenNow = istNow.getHours() === 11 && istNow.getMinutes() < 30;
+
+  return {
+    istFormatted,
+    acRemaining: formatDiff(10),
+    slRemaining: formatDiff(11),
+    acOpenNow,
+    slOpenNow,
+  };
+}
+
+const OFFICIAL_PORTALS = [
+  {
+    title: 'PNR Status Enquiry',
+    description: 'Opens official Indian Railways PNR status check inside the APK WebView.',
+    url: 'https://www.indianrail.gov.in/enquiry/PNR/PnrEnquiry.html',
+  },
+  {
+    title: 'Live Train Running Status (NTES)',
+    description: 'Opens National Train Enquiry System for live train tracking and platform info.',
+    url: 'https://enquiry.indianrail.gov.in/mntes/',
+  },
+  {
+    title: 'Seat Availability & Fare Enquiry',
+    description: 'Checks class-wise Tatkal & General availability between origin and destination.',
+    url: 'https://www.indianrail.gov.in/enquiry/SEAT/SeatAvailability.html',
+  },
+  {
+    title: 'IRCTC Next Generation eTicketing',
+    description: 'Launches official IRCTC booking portal with Auto-Scan and dynamic Auto-Fill active.',
+    url: 'https://www.irctc.co.in/nget/train-search',
+  },
+];
+
+export const RailToolsView: React.FC<RailToolsViewProps> = ({
+  activeProfile,
+  onLaunchInSimulator,
+}) => {
+  const [countdown, setCountdown] = useState<CountdownParts>(computeIstCountdown);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCountdown(computeIstCountdown()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="space-y-6">
+      {/* Live IST Tatkal Window Countdown */}
+      <section className="rounded-xl border border-slate-200 bg-slate-900 p-6 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Clock className="h-5 w-5 text-blue-400" />
+            <div>
+              <h2 className="font-display text-base font-semibold">
+                Live IST Tatkal Booking Countdown
+              </h2>
+              <p className="text-xs text-slate-400">
+                Current Indian Standard Time: <span className="font-mono tabular-nums text-white">{countdown.istFormatted}</span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onLaunchInSimulator}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500 whitespace-nowrap shrink-0"
+          >
+            Open WebView Simulator
+          </button>
+        </div>
+
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>AC Classes (1A / 2A / 3A / 3E / CC) · 10:00 AM IST</span>
+              {countdown.acOpenNow && <span className="font-semibold text-emerald-400">Window Active</span>}
+            </div>
+            <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+              {countdown.acRemaining}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>Non-AC Classes (SL / 2S) · 11:00 AM IST</span>
+              {countdown.slOpenNow && <span className="font-semibold text-emerald-400">Window Active</span>}
+            </div>
+            <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+              {countdown.slRemaining}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Official Railway Utility Portals */}
+        <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="flex items-center gap-2">
+            <Search className="h-4 w-4 text-blue-600" />
+            <h3 className="font-display text-base font-semibold text-slate-900">
+              Official Railway Utilities
+            </h3>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            In the Android APK, the Rail Tools tab loads these official portals directly inside the WebView.
+          </p>
+
+          <div className="mt-4 divide-y divide-slate-100">
+            {OFFICIAL_PORTALS.map((portal) => (
+              <div key={portal.url} className="flex items-center justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-slate-900">{portal.title}</div>
+                  <p className="mt-0.5 text-xs text-slate-500">{portal.description}</p>
+                </div>
+                <a
+                  href={portal.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                >
+                  Open
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* IRCTC Rail Connect Accessibility Service Inspector */}
+        <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="flex items-center gap-2">
+            <Accessibility className="h-4 w-4 text-emerald-600" />
+            <h3 className="font-display text-base font-semibold text-slate-900">
+              IRCTC Rail Connect Accessibility Helper
+            </h3>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Target Package: <span className="font-mono text-slate-800">cris.org.in.prs.ima</span> · Implemented in <span className="font-mono text-slate-800">TatkalAccessibilityService.kt</span>
+          </p>
+
+          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+              <Train className="h-3.5 w-3.5 text-blue-600" />
+              Active Encrypted Profile Ready for App Injection
+            </div>
+            <div className="mt-3 space-y-2 text-xs">
+              <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                <span className="text-slate-500">Form Name</span>
+                <span className="font-medium text-slate-900">{activeProfile.formName}</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                <span className="text-slate-500">et_username / user hint</span>
+                <span className="font-mono text-slate-900">{activeProfile.username}</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                <span className="text-slate-500">Security Answer</span>
+                <span className="font-mono text-slate-900">{activeProfile.securityAnswer || '—'}</span>
+              </div>
+              <div className="flex justify-between border-b border-slate-200 pb-1.5">
+                <span className="text-slate-500">Passenger Nodes</span>
+                <span className="font-mono tabular-nums text-slate-900">
+                  {activeProfile.passengers.length} passenger(s)
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">UPI / VPA Node</span>
+                <span className="font-mono text-slate-900">{activeProfile.upiVpa}</span>
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-4 text-xs leading-relaxed text-slate-500">
+            In the Android APK, tapping <strong>Rail Connect Helper</strong> inside Saved Forms opens Android Accessibility Settings so you can grant permission to <strong>TatkalAuto Rail Connect Helper</strong>.
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+};
