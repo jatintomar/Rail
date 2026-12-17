@@ -86,9 +86,7 @@
       '[formcontrolname="jDate"] input',
       '[formcontrolname="journeyDate"] input',
       '[formcontrolname="jDate"]',
-      'input[placeholder*="DD/MM/YYYY" i]',
-      'input[placeholder*="Journey Date" i]',
-      'input[type="date"]'
+      'input[placeholder*="Journey Date" i]'
     ],
     train_no: [
       '[formcontrolname="trainNumber"]',
@@ -449,7 +447,7 @@
       src_station: /\bfrom\b|source\s*station|origin/i,
       dst_station: /\bto\b|destination/i,
       train_no: /train\s*number|train\s*no/i,
-      journey_date: /journey\s*date|dd\/mm\/yyyy|dd-mm-yyyy/i,
+      journey_date: /journey\s*date/i,
       quota_select: /quota/i,
       class_select: /\bclass\b/i,
       psgn_name: /full\s*name|govt\.?\s*id|passenger\s*name/i,
@@ -492,15 +490,99 @@
     }
   }
 
+  function fieldIdentity(el) {
+    if (!el || !el.getAttribute) return "";
+    var labels = Array.from(el.labels || []).map(function (label) { return label.textContent; });
+    var previous = el.previousElementSibling;
+    if (previous && /^(LABEL|SPAN|P)$/.test(previous.tagName)) labels.push(previous.textContent);
+    return ["name","id","placeholder","aria-label","formcontrolname","autocomplete"].map(function (key) {
+      return el.getAttribute(key) || "";
+    }).concat(labels).join(" ");
+  }
+
+  function identityField(el) {
+    return /birth|bday|dob|passport|travel[\s_-]*document|id[\s_-]*(card|number|proof)|document[\s_-]*(no|number)/i.test(fieldIdentity(el));
+  }
+
+  function normalized(value) {
+    return String(value || "").trim().replace(/\s+/g," ").toUpperCase();
+  }
+
+  function countrySelect(root) {
+    var choices = Array.from(root.querySelectorAll("select")).filter(function (el) {
+      if (!isVisible(el) || identityField(el)) return false;
+      if (/nationality|citizenship|passengerCountry/i.test(fieldIdentity(el))) return true;
+      var parent = el.parentElement;
+      for (var i = 0; parent && i < 3; i++, parent = parent.parentElement) {
+        if (parent.querySelectorAll("select").length !== 1) break;
+        if (Array.from(parent.querySelectorAll("label,span,p")).some(function (label) {
+          return /^(nationality|citizenship)\s*[:*]?$/i.test(label.textContent.trim());
+        })) return true;
+      }
+      return false;
+    });
+    return choices.length === 1 ? choices[0] : null;
+  }
+
+  function matchCountry(select, requested, write) {
+    var country = normalized(requested);
+    if (!select || !select.options || !country || country === "OTHER" || identityField(select)) return false;
+    var india = /^(IN|IND|INDIA|INDIAN)$/.test(country);
+    var options = Array.from(select.options).filter(function (opt) {
+      if (opt.disabled) return false;
+      var text = normalized(opt.textContent);
+      return india ? /^(INDIA|INDIAN|INDIA \(IN\)|INDIA \(IND\)|IN - INDIA)$/.test(text)
+        : text === country || normalized(opt.value) === country;
+    });
+    if (options.length !== 1) return false;
+    var index = Array.from(select.options).indexOf(options[0]);
+    if (select.selectedIndex === index) return true;
+    if (!write || select.disabled || isUserLockedNode(select)) return false;
+    select.selectedIndex = index;
+    select.dispatchEvent(new Event("input", {bubbles:true}));
+    select.dispatchEvent(new Event("change", {bubbles:true}));
+    return select.selectedIndex === index;
+  }
+
+  function preferenceControl(scope, selectors, key, label) {
+    var choices = Array.from(scope.querySelectorAll('input[type=checkbox],[role=checkbox]'));
+    var matches = choices.filter(function (box) {
+      if (label.test(normalized(box.getAttribute("aria-label")))) return true;
+      if (Array.from(box.labels || []).some(function (l) { return label.test(normalized(l.textContent)); })) return true;
+      for (var p = box.parentElement, i = 0; p && i < 3; p = p.parentElement, i++) {
+        if (p.querySelectorAll('input[type=checkbox],[role=checkbox]').length !== 1) break;
+        if (label.test(normalized(p.textContent))) return true;
+      }
+      return false;
+    });
+    if (matches.length) return matches.length === 1 ? matches[0] : null;
+    var fallback = resolveField(scope, selectors, key);
+    if (!fallback) return null;
+    var box = fallback.matches('input[type=checkbox],[role=checkbox]') ? fallback :
+      fallback.querySelector('input[type=checkbox],[role=checkbox]');
+    if (!box || !label.test(normalized(fieldIdentity(box))) &&
+        !label.test(normalized(fieldIdentity(fallback)))) return null;
+    return box;
+  }
+
   function setCheckboxValue(el, desiredState) {
-    if (!el || typeof desiredState !== "boolean" || isUserLockedNode(el)) return false;
-    var input = el.tagName.toLowerCase() === "input" ? el : el.querySelector("input[type='checkbox']");
-    if (!input || isUserLockedNode(input)) return false;
-    if (Boolean(input.checked) === desiredState) return false;
-    input.click();
-    input.setAttribute("data-autofilled", "true");
-    dispatchAngularEvents(input);
-    return true;
+    if (!el || typeof desiredState !== "boolean" || isUserLockedNode(el) ||
+        el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    function checked() {
+      return el.type === "checkbox" ? el.checked : el.getAttribute("aria-checked") === "true";
+    }
+    if (checked() === desiredState) return false;
+    if (el.type !== "checkbox" && !/^(true|false)$/.test(el.getAttribute("aria-checked"))) return false;
+    var target = isVisible(el) ? el : Array.from(el.labels || []).find(isVisible);
+    if (!target || isUserLockedNode(target)) return false;
+    // Native click already dispatches input and change. Never toggle twice.
+    if (el.getAttribute("data-rail-pref") === String(desiredState)) return false;
+    el.setAttribute("data-rail-pref", String(desiredState));
+    // Browser-generated change events from click() can be trusted even for
+    // a programmatic toggle. Ignore only this synchronous change.
+    el.setAttribute("data-rail-toggling", "true");
+    try { target.click(); } finally { el.removeAttribute("data-rail-toggling"); }
+    return checked() === desiredState;
   }
 
   function extractStationCode(val) {
@@ -1420,7 +1502,8 @@
       }
     }
 
-    if (isUserLockedNode(target)) return false;
+    if (isUserLockedNode(target) || identityField(target)) return false;
+    if (logicalKey === "psgn_nationality") return matchCountry(target, valueStr, true);
 
     var doc = target.ownerDocument || document;
     if (doc.activeElement === target && target.getAttribute("data-user-edited") === "true") {
@@ -2026,7 +2109,25 @@
     if (passengers.length === 0) return false;
 
     var idx = globalScope.__tatkalBetaPaxIndex || 0;
-    if (idx >= passengers.length) return false;
+    var pageText = (scope.body || scope).innerText || "";
+    // Never treat an existing passenger's Edit dialog as the next New form.
+    if (/\bedit passenger\b/i.test(pageText)) return true;
+    var summary = pageText.match(/\bpassengers\s*\(\s*(\d+)\s*\)/i);
+    if (summary && Number(summary[1]) >= passengers.length) return true;
+    if (idx >= passengers.length) return true;
+    var flow = globalScope.__railPassengerFlow;
+    if (!flow || flow.href !== globalScope.location.href || flow.profile !== config.id) {
+      flow = globalScope.__railPassengerFlow = {href:globalScope.location.href,profile:config.id,opened:-1,submitted:-1};
+    }
+    if (flow.submitted === idx) return true;
+    if (flow.previousInput && flow.previousInput.isConnected && isVisible(flow.previousInput) &&
+        flow.previousInput.value) return true;
+    var person = passengers[idx] || {};
+    if (!normalized(person.name)) return true;
+    // Stop on an already-listed passenger. Never delete or merge existing rows.
+    if (pageText.split(/\n/).some(function (line) {
+      return normalized(line) === normalized(person.name);
+    })) return true;
 
     // Detect if Add passenger modal is already open (New passenger tab active or Saved passengers tab active)
     var nameInput = queryFirst(
@@ -2037,6 +2138,7 @@
 
     // If modal is open on "Saved passengers" tab by default, switch to "New passenger" tab first!
     if (!nameInput || !isVisible(nameInput)) {
+      if (flow.opened === idx && !scope.querySelector('[role="dialog"] [role="tab"]')) return true;
       var tabs = scope.querySelectorAll("button, a, [role='tab'], div[tabindex], span");
       for (var t = 0; t < tabs.length; t++) {
         var tab = tabs[t];
@@ -2045,11 +2147,14 @@
         if (tabTxt === "new passenger") {
           var lastTabTs = Number(tab.getAttribute("data-tatkal-tab-ts") || "0");
           if (Date.now() - lastTabTs > 1200) {
+            if (flow.tab === idx) return true;
+            flow.tab = idx;
+            flow.opened = idx;
             tab.setAttribute("data-tatkal-tab-ts", String(Date.now()));
             tab.click();
             report.clickedActions.push("beta_select_new_passenger_tab");
             setTimeout(function () {
-              if (!globalScope.__tatkalManualPaused) {
+              if (!globalScope.__tatkalManualPaused && globalScope.__railPassengerFlow === flow && globalScope.location.href === flow.href) {
                 handleBetaPassengerModal(scope, config, report);
               }
             }, 220);
@@ -2069,11 +2174,12 @@
         var bTxt = (btn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
         if (/^(\+\s*)?add\s*new\s*passenger$|^(\+\s*)?add\s*passenger$/.test(bTxt)) {
           if (!btn.getAttribute("data-tatkal-open-ts") || Date.now() - Number(btn.getAttribute("data-tatkal-open-ts")) > 1600) {
+            flow.opened = idx;
             btn.setAttribute("data-tatkal-open-ts", String(Date.now()));
             btn.click();
             report.clickedActions.push("beta_open_add_passenger_modal");
             setTimeout(function () {
-              if (!globalScope.__tatkalManualPaused) {
+              if (!globalScope.__tatkalManualPaused && globalScope.__railPassengerFlow === flow && globalScope.location.href === flow.href) {
                 handleBetaPassengerModal(scope, config, report);
               }
             }, 320);
@@ -2090,26 +2196,43 @@
     var modalScope = modalRoot && modalRoot.querySelector && modalRoot.querySelector("button") ? modalRoot : scope;
 
     var pax = passengers[idx] || {};
+    if (identityField(nameInput) || isUserLockedNode(nameInput) ||
+        (nameInput.value && normalized(nameInput.value) !== normalized(pax.name))) return true;
+    if (/\b(edit passenger|save passenger)\b/i.test(modalScope.innerText || "") &&
+        !/\badd passenger\b/i.test(modalScope.innerText || "")) return true;
+    var country = countrySelect(modalScope);
+    var requested = pax.nationality || "";
+    var hasCountry = Boolean(country) || /\b(nationality|citizenship)\b/i.test(modalScope.innerText || "");
+    if (country && !matchCountry(country, requested, false)) {
+      if (flow.countryAttempt === idx) return true;
+      flow.countryAttempt = idx;
+      if (matchCountry(country, requested, true)) {
+        report.filledFields.push("psgn_nationality[" + idx + "]");
+        setTimeout(function () {
+          if (globalScope.__railPassengerFlow === flow && !globalScope.__tatkalManualPaused &&
+              globalScope.location.href === flow.href && nameInput.isConnected) {
+            handleBetaPassengerModal(scope,config,report);
+          }
+        },350);
+      } else report.skippedKeys.push("psgn_nationality");
+      return true;
+    }
+    if ((hasCountry && !country) || !/^(INDIA|INDIAN|IN|IND)$/.test(normalized(requested))) {
+      report.skippedKeys.push("manual_passenger_verification");
+      return true;
+    }
 
     if (!isUserLockedNode(nameInput) && pax.name && nameInput.value !== pax.name) {
       setNativeInputValue(nameInput, String(pax.name));
       report.filledFields.push("beta_psgn_name[" + idx + "]");
     }
 
-    var ageInput = findSmartFieldByHint(modalScope, "psgn_age", [nameInput]) ||
-      findSmartFieldByHint(scope, "psgn_age", [nameInput]);
-    if (!ageInput) {
-      var allModalInputs = modalScope.querySelectorAll("input");
-      for (var k = 0; k < allModalInputs.length; k++) {
-        var inp = allModalInputs[k];
-        if (inp === nameInput || !isVisible(inp)) continue;
-        var inpType = (inp.getAttribute("type") || "").toLowerCase();
-        if (inpType === "number" || inpType === "tel" || inpType === "text" || inp.inputMode === "numeric") {
-          ageInput = inp;
-          break;
-        }
-      }
-    }
+    var ages = Array.from(modalScope.querySelectorAll("input")).filter(function (input) {
+      return input !== nameInput && isVisible(input) && !identityField(input) &&
+        /^(number|tel|text)?$/i.test(input.type || "") &&
+        /\bage\b|passengerAge|psgnAge/i.test(fieldIdentity(input));
+    });
+    var ageInput = ages.length === 1 ? ages[0] : null;
     if (ageInput && pax.age !== undefined && !isUserLockedNode(ageInput) && String(ageInput.value) !== String(pax.age)) {
       setNativeInputValue(ageInput, String(pax.age));
       report.filledFields.push("beta_psgn_age[" + idx + "]");
@@ -2157,7 +2280,18 @@
       }
     }
 
-    // Submit the "Add passenger" modal button if Name & Age are valid (guard by idx + timestamp)
+    function readyToAdd() {
+      if (globalScope.__railPassengerFlow !== flow || globalScope.location.href !== flow.href ||
+          !nameInput.isConnected || !ageInput || !ageInput.isConnected || isUserLockedNode(ageInput) ||
+          normalized(nameInput.value) !== normalized(pax.name) || Number(ageInput.value) !== Number(pax.age)) return false;
+      if (Array.from(modalScope.querySelectorAll("input,select")).some(function (el) {
+        return isVisible(el) && (identityField(el) || el.type === "date");
+      })) return false;
+      var current = countrySelect(modalScope);
+      if (current || hasCountry) return matchCountry(current, requested, false);
+      return false; // No verifiable country. Keep the form open for review.
+    }
+    if (!readyToAdd()) return true;
     var lastSubmitIdx = nameInput.getAttribute("data-tatkal-submitted-idx");
     if (nameInput.value && ageInput && ageInput.value && lastSubmitIdx !== String(idx)) {
       var submitBtns = modalScope.querySelectorAll("button");
@@ -2168,12 +2302,15 @@
         if (/^add\s*passenger$/.test(sTxt)) {
           nameInput.setAttribute("data-tatkal-submitted-idx", String(idx));
           setTimeout(function () {
-            if (!globalScope.__tatkalManualPaused && !sBtn.disabled && isVisible(sBtn)) {
+            if (!globalScope.__tatkalManualPaused && !sBtn.disabled && isVisible(sBtn) &&
+                flow.submitted !== idx && (globalScope.__tatkalBetaPaxIndex || 0) === idx && readyToAdd()) {
+              flow.submitted = idx;
+              flow.previousInput = nameInput;
               globalScope.__tatkalBetaPaxIndex = idx + 1;
               sBtn.click();
               if (idx + 1 < passengers.length) {
                 setTimeout(function () {
-                  if (!globalScope.__tatkalManualPaused) {
+                  if (!globalScope.__tatkalManualPaused && globalScope.__railPassengerFlow === flow && globalScope.location.href === flow.href) {
                     handleBetaPassengerModal(scope, config, report);
                   }
                 }, 780);
@@ -2466,6 +2603,7 @@
         globalScope.__tatkalOnLoadSearchedUrl = null;
         globalScope.__tatkalLastHref = globalScope.location.href;
         globalScope.__tatkalBetaPaxIndex = 0;
+        globalScope.__railPassengerFlow = null;
       }
     }
 
@@ -2503,7 +2641,10 @@
     railTrace("run",journeyPage ? "journey" : "other_page");
     if (journeyPage) clearJourneyWait();
 
-    var dateNode = resolveField(scope, selectors, "journey_date");
+    var classicSearch = globalScope.__TATKAL_SIMULATOR_MODE__ ||
+      /^\/nget\/train-search\/?$/i.test(globalScope.location.pathname);
+    var dateNode = classicSearch ? resolveField(scope, selectors, "journey_date") : null;
+    if (dateNode && identityField(dateNode)) dateNode = null;
     var formattedJourneyDate = formatDateForInput(config.journeyDate, dateNode);
 
     var scalarMappings = [
@@ -2525,8 +2666,8 @@
     }
 
     for (var i = 0; i < scalarMappings.length; i++) {
-      if (journeyPage && item.key === "journey_date") continue;
       var item = scalarMappings[i];
+      if (item.key === "journey_date" && !classicSearch) continue;
       if (item.value === undefined || item.value === null || item.value === "") {
         report.skippedKeys.push(item.key);
         continue;
@@ -2549,16 +2690,22 @@
 
     railTrace("fields","done");
     if (journeyPage) fillJourney(scope, config, selectors, report);
-    else if (!betaPage("train-list")) fillStationsSequentially(scope, config, selectors, report);
+    else if (classicSearch) fillStationsSequentially(scope, config, selectors, report);
+    else if (config.boardingStation && !betaPage("train-list")) {
+      // Only the boarding field belongs on a passenger page.
+      fillStationsSequentially(scope, Object.assign({},config,{srcStation:"",dstStation:"",journeyDate:""}), selectors, report);
+    }
 
-    var upgradeNode = resolveField(scope, selectors, "auto_upgrade_chk");
+    var upgradeNode = preferenceControl(scope, selectors, "auto_upgrade_chk",
+      /^(?:CONSIDER FOR )?AUTO[\s_-]*UPGRAD(?:ATION|E)\.?$/);
     if (upgradeNode && typeof config.autoUpgrade === "boolean") {
       if (setCheckboxValue(upgradeNode, config.autoUpgrade)) {
         report.filledFields.push("auto_upgrade_chk");
       }
     }
 
-    var confirmNode = resolveField(scope, selectors, "confirm_berth_chk");
+    var confirmNode = preferenceControl(scope, selectors, "confirm_berth_chk",
+      /^(?:BOOK ONLY IF CONFIRM(?:ED)? BERTHS ARE ALLOTTED|CONFIRMBERTHS|BOOKONLYIFCONFIRM)\.?$/);
     if (confirmNode && typeof config.bookOnlyConfirm === "boolean") {
       if (setCheckboxValue(confirmNode, config.bookOnlyConfirm)) {
         report.filledFields.push("confirm_berth_chk");
@@ -2618,6 +2765,7 @@
         editEvents[e],
         function (ev) {
           if (!ev || !ev.isTrusted || !ev.target) return;
+          if (ev.target.getAttribute && ev.target.getAttribute("data-rail-toggling") === "true") return;
           var tag = ev.target.tagName ? ev.target.tagName.toLowerCase() : "";
           if (tag === "input" || tag === "select" || tag === "textarea") {
             ev.target.setAttribute("data-user-edited", "true");
