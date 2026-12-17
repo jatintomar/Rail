@@ -10,14 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import org.json.*
 import java.io.*
-import java.util.zip.*
 
 class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
     private val prefs by lazy { getSharedPreferences("diagnostics", MODE_PRIVATE) }
     private var enabled = true
     private val log by lazy { File(filesDir, "events.jsonl") }
     private val crash by lazy { File(filesDir, "last-crash") }
-    private val archive by lazy { File(cacheDir, "reports/Rail_Debug_Report.zip") }
+    private val reportsDir by lazy { File(cacheDir, "reports") }
     private val script by lazy { assets.open("diagnose.js").bufferedReader().use { it.readText() } }
     private val handler = Handler(Looper.getMainLooper())
     private var active: MainActivity? = null
@@ -326,97 +325,111 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
         (info.versionName ?: "debug") to code
     }.getOrDefault("debug" to 0L)
 
+    private fun safeReportName(version: String): String {
+        val safe = version.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "debug" }
+        return "Rail_Debug_Report_v${safe}.json"
+    }
+
     private fun report(out: OutputStream, data: List<JSONObject>) {
-        ZipOutputStream(out).use { zip ->
-            fun entry(name: String, value: String) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(value.toByteArray())
-                zip.closeEntry()
+        val (appVersion, appVersionCode) = appVersionInfo()
+        val errors = data.filter { it.optString("event") == "error" }
+        val errorBreakdown = JSONObject()
+        for (errRow in errors) {
+            val eList = errRow.optJSONArray("errors")
+            if (eList != null) for (ei in 0 until eList.length()) {
+                val code = eList.optString(ei)
+                if (code.isNotBlank()) errorBreakdown.put(code, errorBreakdown.optInt(code, 0) + 1)
             }
-            val (appVersion, appVersionCode) = appVersionInfo()
-            val errors = data.filter { it.optString("event") == "error" }
-            val errorBreakdown = JSONObject()
-            for (errRow in errors) {
-                val eList = errRow.optJSONArray("errors")
-                if (eList != null) for (ei in 0 until eList.length()) {
-                    val code = eList.optString(ei)
-                    if (code.isNotBlank()) errorBreakdown.put(code, errorBreakdown.optInt(code, 0) + 1)
-                }
-                val aList = errRow.optJSONArray("actions")
-                if (aList != null) for (ai in 0 until aList.length()) {
-                    val act = aList.optString(ai)
-                    if (act.endsWith("_error")) errorBreakdown.put(act, errorBreakdown.optInt(act, 0) + 1)
-                }
-            }
-            entry("summary.json",JSONObject().put("schema",5).put("records",data.size).put("errorSamples",errors.size)
-                .put("errorBreakdown",errorBreakdown)
-                .put("versionName",appVersion).put("versionCode",appVersionCode)
-                .put("androidApi",Build.VERSION.SDK_INT).toString())
-            entry("events.json",JSONArray(data).toString())
-            val taps = tapTimeline(data)
-            val totals = JSONObject()
-            for (source in sources) totals.put(source,taps.count { it.optString("source") == source })
-            entry("interactions.json",JSONObject().put("totals",totals).put("events",JSONArray(taps)).toString(2))
-            val pages = JSONArray()
-            for (row in data) {
-                if (!row.has("inventory") || row.optString("route") == "payment") continue
-                val pageEntry = JSONObject().put("timeMs",row.optLong("timeMs"))
-                    .put("sessionStart",row.optLong("sessionStart")).put("route",row.optString("route"))
-                    .put("afterTap",row.optBoolean("afterTap")).put("taps",row.optJSONArray("taps"))
-                    .put("controlCounts",row.optJSONObject("inventory")).put("fields",row.optJSONArray("fields"))
-                    .put("expectedClass",row.opt("expectedClass")).put("errors",row.optJSONArray("errors"))
-                if (row.has("pageState")) pageEntry.put("pageState", row.optJSONObject("pageState"))
-                if (row.has("autoActions")) pageEntry.put("autoActions", row.optJSONArray("autoActions"))
-                pages.put(pageEntry)
-            }
-            entry("website.json",pages.toString(2))
-            val timeline = JSONArray()
-            for (row in data) {
-                val steps = row.optJSONArray("execution") ?: continue
-                if (steps.length() == 0) continue
-                timeline.put(JSONObject().put("sampleMsUtc",row.optLong("timeMs"))
-                    .put("sessionStart",row.optLong("sessionStart")).put("route",row.optString("route"))
-                    .put("steps",steps))
-            }
-            entry("execution.json",timeline.toString(2))
-            entry("errors.log",errors.joinToString("\n") + "\n" + if (crash.exists()) crash.readText() else "")
-            entry("performance.json",JSONArray(data.map { JSONObject().put("timeMs",it.optLong("timeMs"))
-                .put("documentLoadMs",it.opt("documentLoadMs")).put("sampleMs",it.opt("sampleMs")).put("previousMs",it.opt("previousMs")) }).toString())
-            data.forEachIndexed { index, row ->
-                val fields = row.optJSONArray("fields") ?: return@forEachIndexed
-                val html = StringBuilder("<!doctype html><meta charset=utf-8><title>UI snapshot</title>")
-                html.append("<h1>").append(row.optString("route")).append("</h1>")
-                html.append("<section><h2>Controls on page</h2><pre>")
-                    .append(android.text.TextUtils.htmlEncode(row.optString("controls","[]"))).append("</pre></section>")
-                for (i in 0 until fields.length()) {
-                    val f = fields.getJSONObject(i)
-                    html.append("<section><h2>").append(f.getString("label")).append("</h2><pre>")
-                        .append(android.text.TextUtils.htmlEncode(f.toString())).append("</pre></section>")
-                }
-                entry("snapshots/$index.html",html.toString())
+            val aList = errRow.optJSONArray("actions")
+            if (aList != null) for (ai in 0 until aList.length()) {
+                val act = aList.optString(ai)
+                if (act.endsWith("_error")) errorBreakdown.put(act, errorBreakdown.optInt(act, 0) + 1)
             }
         }
+        val summary = JSONObject()
+            .put("schema", 6)
+            .put("exportedAtMs", System.currentTimeMillis())
+            .put("records", data.size)
+            .put("errorSamples", errors.size)
+            .put("errorBreakdown", errorBreakdown)
+            .put("versionName", appVersion)
+            .put("versionCode", appVersionCode)
+            .put("androidApi", Build.VERSION.SDK_INT)
+
+        val taps = tapTimeline(data)
+        val totals = JSONObject()
+        for (source in sources) totals.put(source, taps.count { it.optString("source") == source })
+        val interactions = JSONObject().put("totals", totals).put("events", JSONArray(taps))
+
+        val pages = JSONArray()
+        for (row in data) {
+            if (!row.has("inventory") || row.optString("route") == "payment") continue
+            val pageEntry = JSONObject().put("timeMs", row.optLong("timeMs"))
+                .put("sessionStart", row.optLong("sessionStart")).put("route", row.optString("route"))
+                .put("afterTap", row.optBoolean("afterTap")).put("taps", row.optJSONArray("taps"))
+                .put("controlCounts", row.optJSONObject("inventory")).put("fields", row.optJSONArray("fields"))
+                .put("expectedClass", row.opt("expectedClass")).put("errors", row.optJSONArray("errors"))
+            if (row.has("pageState")) pageEntry.put("pageState", row.optJSONObject("pageState"))
+            if (row.has("autoActions")) pageEntry.put("autoActions", row.optJSONArray("autoActions"))
+            pages.put(pageEntry)
+        }
+
+        val timeline = JSONArray()
+        for (row in data) {
+            val steps = row.optJSONArray("execution") ?: continue
+            if (steps.length() == 0) continue
+            timeline.put(JSONObject().put("sampleMsUtc", row.optLong("timeMs"))
+                .put("sessionStart", row.optLong("sessionStart")).put("route", row.optString("route"))
+                .put("steps", steps))
+        }
+
+        val performance = JSONArray(data.map {
+            JSONObject().put("timeMs", it.optLong("timeMs"))
+                .put("documentLoadMs", it.opt("documentLoadMs"))
+                .put("sampleMs", it.opt("sampleMs"))
+                .put("previousMs", it.opt("previousMs"))
+        })
+
+        val crashText = if (crash.exists()) crash.readText().trim() else ""
+        val rootReport = JSONObject()
+            .put("summary", summary)
+            .put("errors", JSONArray(errors))
+            .put("crash", if (crashText.isNotEmpty()) crashText else JSONObject.NULL)
+            .put("interactions", interactions)
+            .put("website", pages)
+            .put("execution", timeline)
+            .put("performance", performance)
+            .put("events", JSONArray(data))
+
+        out.write(rootReport.toString(2).toByteArray(Charsets.UTF_8))
     }
 
     private fun toast(msg: String) = Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
     private fun export(a: MainActivity, uri: android.net.Uri? = null) {
         val data = rows()
+        val (appVersion, _) = appVersionInfo()
+        val reportFile = File(reportsDir, safeReportName(appVersion))
         Thread {
             val success = runCatching {
                 val stream = if (uri != null) requireNotNull(contentResolver.openOutputStream(uri,"wt"))
-                    else { archive.parentFile?.mkdirs(); archive.outputStream() }
+                    else {
+                        reportsDir.mkdirs()
+                        reportsDir.listFiles()?.forEach { it.delete() }
+                        reportFile.outputStream()
+                    }
                 stream.use { report(it,data) }
             }.isSuccess
             handler.post {
                 if (!success) toast("Export failed")
-                else if (uri != null) toast("ZIP saved")
+                else if (uri != null) toast("JSON report saved")
                 else if (!a.isDestroyed && !a.isFinishing) {
-                    val file = FileProvider.getUriForFile(a,"$packageName.reports",archive)
+                    val file = FileProvider.getUriForFile(a,"$packageName.reports",reportFile)
                     a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "application/zip"
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_SUBJECT, reportFile.name)
                         putExtra(Intent.EXTRA_STREAM,file)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    },"Share diagnostic ZIP"))
+                    },"Share diagnostic JSON"))
                 }
             }
         }.start()
@@ -424,7 +437,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun onActivityCreated(activity: Activity, state: Bundle?) {
         val a = activity as? MainActivity ?: return
-        val save = a.registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+        val save = a.registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
             if (it != null) export(a,it)
         }
         a.window.decorView.post {
@@ -440,7 +453,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                     val httpErrs = data.count { it.optString("actions").contains("http_error") }
                     val (appVer, _) = appVersionInfo()
                     val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
-                        "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs","Manual and automatic taps")
+                        "View logs","Manual snapshot","Export JSON (1 file)","Share JSON","Clear logs","Manual and automatic taps")
                     AlertDialog.Builder(a).setTitle("Debug Center V5 · v$appVer · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches · $httpErrs net")
                         .setItems(choices) { _, i -> when (i) {
                             0 -> {
@@ -457,7 +470,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                             1 -> AlertDialog.Builder(a).setTitle("Recent events").setMessage(
                                 data.takeLast(40).reversed().joinToString("\n\n")).setPositiveButton("OK",null).show()
                             2 -> inspect(a,true)
-                            3 -> save.launch("Rail_Debug_Report.zip")
+                            3 -> save.launch(safeReportName(appVer))
                             4 -> export(a)
                             6 -> {
                                 val lines = taps.takeLast(50).reversed().joinToString("\n") {
@@ -477,7 +490,7 @@ class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
                                     followUp = false
                                     log.delete()
                                     crash.delete()
-                                    archive.delete()
+                                    reportsDir.listFiles()?.forEach { it.delete() }
                                     lastState = ""
                                     a.findViewById<WebView>(R.id.webView)?.evaluateJavascript("delete window.__railExecution; window.__railDiagnosticsV1?.stop()",null)
                                 }.show()
