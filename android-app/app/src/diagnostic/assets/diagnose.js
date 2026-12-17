@@ -2,14 +2,48 @@
   if (location.origin !== "https://www.irctc.co.in") return null;
   // Never serialize a DOM node, URL, error message, input value or profile.
   const key = "__railDiagnosticsV1";
+  const classes = /^(?:SL|[123]A|3E|2S|CC|EC|EA)$/;
+  function control(node) {
+    const text = (node?.innerText || "").trim().toUpperCase();
+    if (classes.test(text)) return "class_" + text;
+    if (/^(GET|CHECK|REFRESH) AVAILABILITY$/.test(text)) return "availability";
+    if (/^(SEARCH TRAINS|SEARCH)$/.test(text)) return "search";
+    if (/^(CHECK|CALCULATE) FARE$/.test(text)) return "fare";
+    if (/^(GO TO PAYMENT|PROCEED TO PAY)$/.test(text)) return "payment";
+    if (/^(LOGIN|LOG IN|SIGN IN)$/.test(text)) return "login";
+    if (/^BOOK( NOW)?$/.test(text)) return "book";
+    if (/^DATE\b/.test(text)) return "date";
+    if (/^FROM\b/.test(text)) return "from";
+    if (/^TO\b/.test(text)) return "to";
+    if (node?.getAttribute?.("role") === "gridcell" || (/^(?:[1-9]|[12][0-9]|3[01])$/.test(text) && node?.closest?.('[role=grid],[role=gridcell],table'))) return "calendar_cell";
+    return "other";
+  }
   if (!window[key]) {
-    const state = window[key] = {events: []};
-    const record = event => {
-      if (state.events.length < 16) state.events.push(event);
-    };
-    const action = e => record((e.isTrusted ? "trusted" : "synthetic") + "_" + e.type);
-    const error = e => record(e.error instanceof TypeError ? "type_error" : "js_error");
-    const rejection = () => record("promise_error");
+    const state = window[key] = {events: [], details: []};
+    function record(event, detail) {
+      if (state.events.length >= 32) return;
+      state.events.push(event);
+      state.details.push(detail);
+    }
+    function action(e) {
+      const target = e.target?.closest?.("button,[role=button],[role=gridcell],a") || e.target;
+      record((e.isTrusted ? "trusted" : "synthetic") + "_" + e.type,
+        e.type === "click" ? control(target) : "other");
+    }
+    function error(e) {
+      if (e.target?.localName && !e.message) {
+        const kind = ["img","link","script","video","audio"].includes(e.target.localName) ? e.target.localName : "other";
+        return record("resource_error",kind);
+      }
+      const reason = /not a function/i.test(e.message) ? "not_callable" :
+        /cannot read|cannot set/i.test(e.message) ? "property_access" :
+        /not defined/i.test(e.message) ? "undefined_symbol" :
+        /syntax/i.test(e.message) ? "syntax" : "unknown";
+      const source = !e.filename ? "unknown" : e.filename.startsWith(location.origin + "/") ? "site" : "external";
+      record(e.error instanceof TypeError ? "type_error" : "js_error",
+        [reason,source,e.lineno || 0,e.colno || 0].join(":"));
+    }
+    const rejection = () => record("promise_error","unknown");
     const listeners = [["click",action],["change",action],["input",action],
       ["error",error],["unhandledrejection",rejection]];
     listeners.forEach(([name,fn]) => window.addEventListener(name,fn,true));
@@ -21,6 +55,25 @@
   const route = ["train-search","train-list","passenger","review","payment"]
     .find(name => location.pathname.includes(name)) || "other";
   const report = {route, events: window[key].events.splice(0), fields: [], errors: []};
+  report.details = window[key].details.splice(0);
+  report.loadMs = Math.round(window.performance?.getEntriesByType?.("navigation")?.[0]?.loadEventEnd || 0);
+  report.controls = [];
+  const expected = window.__tatkalLastConfig?.travelClass;
+  if (classes.test(expected)) report.expectedClass = expected;
+  if (route === "payment") return report;
+  const controls = document.querySelectorAll("button,[role=button],[role=option],a,[aria-selected],input[type=date],[role=grid]");
+  const seen = new Set();
+  for (const node of Array.from(controls).slice(0,1000)) {
+    const kind = node.getAttribute?.("role") === "grid" ? "calendar" :
+      node.type === "date" ? "date" : control(node);
+    if (kind === "other") continue;
+    const status = !node.getClientRects().length ? "hidden" :
+      node.disabled || node.getAttribute?.("aria-disabled") === "true" ? "disabled" :
+      node.getAttribute?.("aria-selected") === "true" || node.getAttribute?.("aria-pressed") === "true" ? "selected" : "visible";
+    const entry = kind + ":" + status;
+    if (!seen.has(entry)) report.controls.push(entry);
+    seen.add(entry);
+  }
   if (route !== "train-search") return report;
   const page = document.body?.innerText || "";
   if (/invalid (from|source) station/i.test(page)) report.errors.push("invalid_from");
