@@ -18,6 +18,10 @@ import settingsGradleKts from '../../android-app/settings.gradle.kts?raw';
 import rootBuildGradleKts from '../../android-app/build.gradle.kts?raw';
 import appBuildGradleKts from '../../android-app/app/build.gradle.kts?raw';
 import gradleProperties from '../../android-app/gradle.properties?raw';
+import icLauncherForegroundXml from '../../android-app/app/src/main/res/drawable/ic_launcher_foreground.xml?raw';
+import icLauncherMipmapXml from '../../android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml?raw';
+import proguardRulesPro from '../../android-app/app/proguard-rules.pro?raw';
+import termuxBuildSh from '../../android-app/termux-build.sh?raw';
 
 export interface AndroidSourceFile {
   id: string;
@@ -188,6 +192,38 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     language: 'xml',
     summary: 'AndroidX and Gradle JVM configuration.',
     content: gradleProperties,
+  },
+  {
+    id: 'proguard-rules',
+    fileName: 'app/proguard-rules.pro',
+    relativePath: 'app/proguard-rules.pro',
+    language: 'xml',
+    summary: 'Keeps @JavascriptInterface methods on WebAppBridge during R8 minification.',
+    content: proguardRulesPro,
+  },
+  {
+    id: 'ic-launcher-mipmap',
+    fileName: 'mipmap-anydpi-v26/ic_launcher.xml',
+    relativePath: 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+    language: 'xml',
+    summary: 'Adaptive launcher icon definition.',
+    content: icLauncherMipmapXml,
+  },
+  {
+    id: 'ic-launcher-fg',
+    fileName: 'drawable/ic_launcher_foreground.xml',
+    relativePath: 'app/src/main/res/drawable/ic_launcher_foreground.xml',
+    language: 'xml',
+    summary: 'Vector foreground icon drawable.',
+    content: icLauncherForegroundXml,
+  },
+  {
+    id: 'termux-build-sh',
+    fileName: 'termux-build.sh',
+    relativePath: 'termux-build.sh',
+    language: 'javascript',
+    summary: 'One-click Termux script installing OpenJDK 17, API 34 SDK, ARM64 aapt2 override, keystore, and signed release APK.',
+    content: termuxBuildSh,
   },
 ];
 
