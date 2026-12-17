@@ -1,0 +1,257 @@
+package com.tatkal.auto
+
+import android.app.*
+import android.content.Intent
+import android.os.*
+import android.view.Gravity
+import android.webkit.WebView
+import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
+import org.json.*
+import java.io.*
+import java.util.zip.*
+
+class Diagnostics : Application(), Application.ActivityLifecycleCallbacks {
+    private val prefs by lazy { getSharedPreferences("diagnostics", MODE_PRIVATE) }
+    private var enabled = true
+    private val log by lazy { File(filesDir, "events.jsonl") }
+    private val crash by lazy { File(filesDir, "last-crash") }
+    private val archive by lazy { File(cacheDir, "reports/Rail_Debug_Report.zip") }
+    private val script by lazy { assets.open("diagnose.js").bufferedReader().use { it.readText() } }
+    private val handler = Handler(Looper.getMainLooper())
+    private var active: MainActivity? = null
+    private var generation = 0
+    private var lastState = ""
+    private var lastRoute = ""
+    private var since = 0L
+    private var lastSnapshot = 0L
+    private val allowed = setOf("trusted_click","trusted_change","trusted_input",
+        "synthetic_click","synthetic_change","synthetic_input","type_error","js_error",
+        "promise_error","invalid_from","invalid_to","invalid_date")
+    private val routes = setOf("train-search","train-list","passenger","review","payment","other")
+
+    override fun onCreate() {
+        super.onCreate()
+        enabled = prefs.getBoolean("enabled", true)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            if (enabled) runCatching {
+                val kind = when (error) {
+                    is NullPointerException -> "null_pointer"
+                    is IllegalStateException -> "illegal_state"
+                    is OutOfMemoryError -> "memory"
+                    else -> "uncaught"
+                }
+                val line = error.stackTrace.firstOrNull { it.className.startsWith("com.tatkal.auto.") }?.lineNumber
+                crash.writeText("${System.currentTimeMillis()} $kind line=$line")
+            }
+            previous?.uncaughtException(thread, error)
+        }
+        registerActivityLifecycleCallbacks(this)
+    }
+
+    private fun rows() = if (!log.exists()) emptyList() else log.readLines().mapNotNull {
+        runCatching { JSONObject(it) }.getOrNull()
+    }
+
+    private fun add(kind: String, data: JSONObject = JSONObject()) {
+        if (!enabled) return
+        runCatching {
+            if (log.length() > 512000) log.writeText(log.readLines().takeLast(150).joinToString("\n", postfix="\n"))
+            log.appendText(data.put("timeMs", System.currentTimeMillis()).put("event", kind).toString() + "\n")
+        }.onFailure { enabled = false; toast("Recording stopped. Storage unavailable.") }
+    }
+
+    private fun inspect(a: MainActivity, manual: Boolean = false) {
+        val web = a.findViewById<WebView>(R.id.webView) ?: return
+        if (!enabled || !web.isShown) {
+            if (manual) toast("Enable recording and open the web page first")
+            return
+        }
+        val token = generation
+        val start = SystemClock.elapsedRealtime()
+        web.evaluateJavascript(script) { raw ->
+            if (!enabled || generation != token || active !== a) return@evaluateJavascript
+            val obj = runCatching { JSONObject(raw) }.getOrNull()
+            if (obj == null) {
+                if (manual) toast("No supported page available")
+                return@evaluateJavascript
+            }
+            val route = obj.optString("route").takeIf { it in routes } ?: "other"
+            if (route != lastRoute) {
+                add("page", JSONObject().put("route", route).put("previousMs", if (since == 0L) 0L else start-since))
+                since = start
+                lastRoute = route
+            }
+            val fields = JSONArray()
+            val input = obj.optJSONArray("fields") ?: JSONArray()
+            for (i in 0 until minOf(input.length(),4)) {
+                val src = input.optJSONObject(i) ?: continue
+                val label = src.optString("label")
+                if (label !in listOf("From","To","Date","Quota")) continue
+                val clean = JSONObject().put("label",label).put("disabled",src.optBoolean("disabled"))
+                val status = src.optString("status")
+                if (status in listOf("match","mismatch","empty","missing","hidden","unknown")) clean.put("status",status)
+                val tag = src.optString("tag")
+                if (tag in listOf("div","label","span","button","p","section")) clean.put("tag",tag)
+                val pattern = when (label) {
+                    "Date" -> Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+                    "Quota" -> Regex("GENERAL|TATKAL|PREMIUM TATKAL")
+                    else -> Regex("[A-Z]{2,5}")
+                }
+                for (key in listOf("expected","actual")) {
+                    val v = src.optString(key)
+                    if (pattern.matches(v)) clean.put(key,v)
+                }
+                fields.put(clean)
+            }
+            fun codes(key: String): List<String> {
+                val list = obj.optJSONArray(key) ?: return emptyList()
+                return (0 until minOf(16,list.length())).map { list.optString(it) }.filter { it in allowed }
+            }
+            val errors = codes("errors")
+            val events = codes("events")
+            val state = "$route|$fields|$errors"
+            val failed = errors.isNotEmpty() || events.any { it.endsWith("_error") }
+            val snapshot = manual || state != lastState || (failed && start-lastSnapshot > 5000)
+            if (snapshot || events.isNotEmpty()) {
+                val row = JSONObject().put("route",route).put("actions",JSONArray(events))
+                    .put("errors",JSONArray(errors)).put("sampleMs",SystemClock.elapsedRealtime()-start)
+                if (snapshot) {
+                    row.put("fields",fields)
+                    lastSnapshot = start
+                }
+                add(if (failed) "error" else if (manual) "manual" else "sample",row)
+                lastState = state
+                if (manual) toast("Snapshot saved")
+            }
+        }
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            active?.let { if (enabled) inspect(it) }
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    private fun report(out: OutputStream, data: List<JSONObject>) {
+        ZipOutputStream(out).use { zip ->
+            fun entry(name: String, value: String) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(value.toByteArray())
+                zip.closeEntry()
+            }
+            val errors = data.filter { it.optString("event") == "error" }
+            entry("summary.json",JSONObject().put("records",data.size).put("errorSamples",errors.size)
+                .put("androidApi",Build.VERSION.SDK_INT).toString())
+            entry("events.json",JSONArray(data).toString())
+            entry("errors.log",errors.joinToString("\n") + "\n" + if (crash.exists()) crash.readText() else "")
+            entry("performance.json",JSONArray(data.map { JSONObject().put("timeMs",it.optLong("timeMs"))
+                .put("sampleMs",it.opt("sampleMs")).put("previousMs",it.opt("previousMs")) }).toString())
+            data.forEachIndexed { index, row ->
+                val fields = row.optJSONArray("fields") ?: return@forEachIndexed
+                val html = StringBuilder("<!doctype html><meta charset=utf-8><title>UI snapshot</title>")
+                html.append("<h1>").append(row.optString("route")).append("</h1>")
+                for (i in 0 until fields.length()) {
+                    val f = fields.getJSONObject(i)
+                    html.append("<section><h2>").append(f.getString("label")).append("</h2><pre>")
+                        .append(android.text.TextUtils.htmlEncode(f.toString())).append("</pre></section>")
+                }
+                entry("snapshots/$index.html",html.toString())
+            }
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this,msg,Toast.LENGTH_SHORT).show()
+    private fun export(a: MainActivity, uri: android.net.Uri? = null) {
+        val data = rows()
+        Thread {
+            val success = runCatching {
+                val stream = if (uri != null) requireNotNull(contentResolver.openOutputStream(uri,"wt"))
+                    else { archive.parentFile?.mkdirs(); archive.outputStream() }
+                stream.use { report(it,data) }
+            }.isSuccess
+            handler.post {
+                if (!success) toast("Export failed")
+                else if (uri != null) toast("ZIP saved")
+                else if (!a.isDestroyed && !a.isFinishing) {
+                    val file = FileProvider.getUriForFile(a,"$packageName.reports",archive)
+                    a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM,file)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    },"Share diagnostic ZIP"))
+                }
+            }
+        }.start()
+    }
+
+    override fun onActivityCreated(activity: Activity, state: Bundle?) {
+        val a = activity as? MainActivity ?: return
+        val save = a.registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+            if (it != null) export(a,it)
+        }
+        a.window.decorView.post {
+            val button = Button(a).apply {
+                text = "DBG"
+                textSize = 11f
+                alpha = 0.85f
+                setOnClickListener {
+                    val data = rows()
+                    val count = data.count { it.optString("event") == "error" }
+                    val warnings = data.count { it.optString("fields").contains("mismatch") }
+                    val choices = arrayOf(if (enabled) "Pause recording" else "Resume recording",
+                        "View logs","Manual snapshot","Export ZIP","Share ZIP","Clear logs")
+                    AlertDialog.Builder(a).setTitle("Debug Center · ${if (enabled) "ON" else "OFF"}\n$count errors · $warnings mismatches")
+                        .setItems(choices) { _, i -> when (i) {
+                            0 -> {
+                                enabled = !enabled
+                                prefs.edit().putBoolean("enabled",enabled).apply()
+                                generation++
+                                lastState = ""
+                                if (!enabled) a.findViewById<WebView>(R.id.webView)?.evaluateJavascript(
+                                    "window.__railDiagnosticsV1?.stop()",null)
+                            }
+                            1 -> AlertDialog.Builder(a).setTitle("Recent events").setMessage(
+                                data.takeLast(40).reversed().joinToString("\n\n")).setPositiveButton("OK",null).show()
+                            2 -> inspect(a,true)
+                            3 -> save.launch("Rail_Debug_Report.zip")
+                            4 -> export(a)
+                            5 -> AlertDialog.Builder(a).setMessage("Delete local logs and cached report?")
+                                .setNegativeButton("Cancel",null).setPositiveButton("Clear") { _,_ ->
+                                    generation++
+                                    log.delete()
+                                    crash.delete()
+                                    archive.delete()
+                                    lastState = ""
+                                    a.findViewById<WebView>(R.id.webView)?.evaluateJavascript("window.__railDiagnosticsV1?.stop()",null)
+                                }.show()
+                        } }.show()
+                }
+            }
+            val dp = resources.displayMetrics.density
+            a.addContentView(button, FrameLayout.LayoutParams((64*dp).toInt(),(46*dp).toInt(),
+                Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+    }
+    override fun onActivityResumed(a: Activity) {
+        active = a as? MainActivity ?: return
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+    override fun onActivityPaused(a: Activity) {
+        if (active === a) {
+            handler.removeCallbacks(tick)
+            active = null
+            generation++
+            since = 0L
+            lastRoute = ""
+        }
+    }
+    override fun onActivityStarted(a: Activity) {}
+    override fun onActivityStopped(a: Activity) {}
+    override fun onActivityDestroyed(a: Activity) {}
+    override fun onActivitySaveInstanceState(a: Activity, state: Bundle) {}
+}
