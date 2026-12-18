@@ -319,8 +319,16 @@
     BHIM_UPI: ["bhim", "upi", "paytm"],
     GPAY: ["google pay", "gpay", "bhim", "upi"],
     PHONEPE: ["phonepe", "phone pe", "bhim", "upi"],
-    PAYTM: ["paytm", "bhim", "upi"]
+    PAYTM: ["paytm", "bhim", "upi"],
+    IRCTC_EWALLET: ["irctc ewallet", "irctc e-wallet", "ewallet", "e-wallet", "r-wallet", "rail wallet"]
   };
+
+  function isWalletPaymentMode(config) {
+    if (!config) return false;
+    var mode = String(config.paymentMode || "").toUpperCase();
+    var app = String(config.upiApp || "").toUpperCase();
+    return mode === "IRCTC_EWALLET" || app === "IRCTC_EWALLET";
+  }
 
   var MONTH_NAMES_SHORT = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
   var MONTH_NAMES_FULL = [
@@ -2050,6 +2058,125 @@
     }
   }
 
+  function handleTatkalErrorRecovery(scope, config, selectors, report) {
+    if (globalScope.__TATKAL_SIMULATOR_MODE__ || globalScope.__tatkalManualPaused) return false;
+    if (!config || config.availabilityMode === "MANUAL") return false;
+    var href = globalScope.location.href;
+    var path = String((globalScope.location && globalScope.location.pathname) || "").toLowerCase();
+    if (/payment/.test(path)) return false;
+
+    var retryState = globalScope.__railRetryState;
+    if (!retryState || retryState.href !== href) {
+      retryState = globalScope.__railRetryState = { href: href, count: 0, stallCount: 0, lastAt: 0, lastSig: "" };
+    }
+
+    var retryableRegex = /(?:unable\s*to\s*process|server\s*(?:busy|error|unavailable)|too\s*many\s*requests|something\s*went\s*wrong|technical\s*error|please\s*try\s*again|try\s*again\s*later|service\s*unavailable|request\s*timed?\s*out|timed?\s*out|connection\s*(?:error|refused|timed?\s*out)|gateway\s*timeout|\b50[0234]\b|\bsession\s*(?:expired|timed?\s*out)\b|\bplease\s*login\s*again\b)/i;
+    var terminalRegex = /(?:invalid\s*(?:user|password|credentials|captcha)|incorrect\s*password|captcha\s*(?:mismatch|incorrect)|no\s*trains?\s*found|no\s*direct\s*trains|booking\s*not\s*allowed|insufficient\s*balance|\bregret\b)/i;
+
+    var nodes = Array.from(scope.querySelectorAll('[role="alert"], .alert, .toast, .p-toast-message, .p-dialog, .ui-dialog, [role="dialog"], [class*="error" i], [class*="snack" i]'));
+    var errorNode = null;
+    var errorText = "";
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!isVisible(n)) continue;
+      if (n.querySelector && n.querySelector("input[type='password']")) continue;
+      var raw = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+      if (!raw || raw.length > 360) continue;
+      if (terminalRegex.test(raw) && !retryableRegex.test(raw)) continue;
+      if (retryableRegex.test(raw)) {
+        errorNode = n;
+        errorText = raw;
+        break;
+      }
+    }
+
+    function resetStepGuards(expiredSession) {
+      if (expiredSession) {
+        globalScope.__tatkalIsLoggedIn = false;
+      }
+      if (/train-search/i.test(path)) {
+        globalScope.__railPendingSearch = null;
+        globalScope.__tatkalOnLoadSearchedUrl = null;
+      } else if (/train-list/i.test(path) || /booking/i.test(path)) {
+        globalScope.__railAvailability = null;
+        globalScope.__railClass = null;
+        globalScope.__railClassChip = null;
+        globalScope.__railFareClickedKey = null;
+      } else {
+        globalScope.__railFareClickedKey = null;
+      }
+    }
+
+    if (errorNode) {
+      var sig = errorText.toLowerCase().slice(0, 100);
+      var now = Date.now();
+      if (retryState.count >= 6) return false;
+      if (now - retryState.lastAt < 2200 || (retryState.lastSig === sig && now - retryState.lastAt < 4500)) {
+        return true;
+      }
+      retryState.count++;
+      retryState.lastAt = now;
+      retryState.lastSig = sig;
+
+      var actionBtns = Array.from(errorNode.querySelectorAll("button, [role='button'], a")).filter(function (b) {
+        return isVisible(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true";
+      });
+      var dismissBtn = actionBtns.find(function (b) {
+        var bTxt = (b.innerText || b.textContent || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+        return /^(ok|close|dismiss|retry|try\s*again|refresh)$/.test(bTxt) || /close/i.test(b.className || "");
+      });
+      if (dismissBtn) {
+        try { dismissBtn.click(); } catch (_err) {}
+      }
+
+      resetStepGuards(/\bsession\s*(?:expired|timed?\s*out)\b|\bplease\s*login\s*again\b/i.test(errorText));
+      globalScope.__railPendingAction = null;
+      railTrace("run", "busy");
+      railReportAction("clicked", "tatkal_error_retry_" + retryState.count);
+      report.clickedActions.push("tatkal_error_retry_" + retryState.count);
+
+      clearTimeout(globalScope.__railRetryTimer);
+      globalScope.__railRetryTimer = setTimeout(function () {
+        if (!globalScope.__tatkalManualPaused && globalScope.location.href === href) {
+          runAutoFill(config, selectors, scope);
+        }
+      }, 2200);
+      return true;
+    }
+
+    // Silent stall recovery: if availability or fare click showed no transition/result after 6s, allow clean retry.
+    var pending = globalScope.__railPendingAction;
+    if (pending && pending.href === href && retryState.stallCount < 3 && Date.now() - pending.at > 6000) {
+      var bookVisible = Array.from(scope.querySelectorAll("button,[role='button'],a")).some(function (b) {
+        return isVisible(b) && /^(?:book(?:\s*now)?|proceed\s+to\s+book)$/i.test((b.innerText || b.textContent || "").trim());
+      });
+      var modalOrCaptcha = Boolean(hasVisibleCaptchaOnPage(scope)) ||
+        Boolean(queryFirst(scope, 'input[placeholder*="Full Name" i], input[placeholder*="Govt" i]', []));
+      if (pending.kind === "availability" && !bookVisible && !modalOrCaptcha) {
+        retryState.stallCount++;
+        globalScope.__railPendingAction = null;
+        globalScope.__railAvailability = null;
+        globalScope.__railClass = null;
+        railTrace("run", "timeout");
+        railReportAction("clicked", "tatkal_stall_retry_" + retryState.stallCount);
+        report.clickedActions.push("tatkal_stall_retry_" + retryState.stallCount);
+      } else if (pending.kind === "fare" && !modalOrCaptcha) {
+        var fareStillEnabled = Array.from(scope.querySelectorAll("button,[role='button'],a")).some(function (b) {
+          return isVisible(b) && !b.disabled && /^(?:calculate|check)\s+fare$/i.test((b.innerText || b.textContent || "").trim());
+        });
+        if (fareStillEnabled) {
+          retryState.stallCount++;
+          globalScope.__railPendingAction = null;
+          globalScope.__railFareClickedKey = null;
+          railTrace("run", "timeout");
+          railReportAction("clicked", "tatkal_stall_retry_" + retryState.stallCount);
+          report.clickedActions.push("tatkal_stall_retry_" + retryState.stallCount);
+        }
+      }
+    }
+    return false;
+  }
+
   function hasVisibleCaptchaOnPage(scope) {
     var captchaSelectors = [
       'app-captcha input',
@@ -2605,6 +2732,7 @@
     railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
     if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
       globalScope.__railAvailability = key;
+      globalScope.__railPendingAction = { kind: "availability", href: href, at: Date.now() };
       railTrace("availability","click_attempt");
       availability[0].click();
       report.clickedActions.push("check_availability:" + train);
@@ -3119,7 +3247,8 @@
       }
     }
 
-    // Always auto-select BHIM/UPI on passenger/booking page
+    // Auto-select Payment mode on passenger/booking page (IRCTC eWallet or BHIM/UPI)
+    var wantWallet = isWalletPaymentMode(config);
     var paySelected = false;
     var payRadios = psgnSection.querySelectorAll('input[type="radio"][name="paymentType"]');
     for (var p = 0; p < payRadios.length; p++) {
@@ -3127,12 +3256,16 @@
       if (isUserLockedNode(pr)) continue;
       var pLbl = pr.closest("label");
       var pText = pLbl ? (pLbl.textContent || "").toLowerCase() : "";
-      if (pText.indexOf("bhim") !== -1 || pText.indexOf("upi") !== -1) {
+      var radioMatches = wantWallet
+        ? (/\b(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b/.test(pText) ||
+            (/\bwallets?\b/.test(pText) && pText.indexOf("bhim") === -1 && pText.indexOf("upi") === -1))
+        : (pText.indexOf("bhim") !== -1 || pText.indexOf("upi") !== -1);
+      if (radioMatches) {
         paySelected = true;
         if (!pr.checked && !pr.getAttribute("data-rail-upi-done")) {
           pr.setAttribute("data-rail-upi-done", "true");
           pr.click();
-          report.clickedActions.push("passenger_payment_type_upi");
+          report.clickedActions.push(wantWallet ? "passenger_payment_type_ewallet" : "passenger_payment_type_upi");
           railTraceOnce("upi_state", "upi", "clicked");
         } else {
           railTraceOnce("upi_state", "upi", "already_selected");
@@ -3159,13 +3292,17 @@
           nTxt = node.innerText || node.textContent || node.getAttribute("aria-label") || "";
         }
         nTxt = nTxt.replace(/\s+/g, " ").trim().toLowerCase();
-        if (!nTxt || nTxt.length > 110) continue;
-        if (/^(pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/.test(nTxt) || /pay\s+through\s+bhim\s*\/?\s*upi/.test(nTxt)) {
+        if (!nTxt || nTxt.length > 140) continue;
+        var betaMatches = wantWallet
+          ? (/\b(?:pay\s+through\s+)?(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b/.test(nTxt) ||
+              (/\bwallets?\b/.test(nTxt) && nTxt.indexOf("bhim") === -1 && nTxt.indexOf("upi") === -1))
+          : (/^(pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/.test(nTxt) || /pay\s+through\s+bhim\s*\/?\s*upi/.test(nTxt));
+        if (betaMatches) {
           paySelected = true;
           if (!isControlSelected(node) && !node.getAttribute("data-rail-upi-done")) {
             node.setAttribute("data-rail-upi-done", "true");
             node.click();
-            report.clickedActions.push("passenger_payment_type_upi");
+            report.clickedActions.push(wantWallet ? "passenger_payment_type_ewallet" : "passenger_payment_type_upi");
             railTraceOnce("upi_state", "upi", "clicked");
           } else {
             railTraceOnce("upi_state", "upi", "already_selected");
@@ -3221,6 +3358,7 @@
     setTimeout(function () {
       if (!globalScope.__tatkalManualPaused && globalScope.location.href === fareHref &&
           isVisible(enabledFareBtn) && !enabledFareBtn.disabled && enabledFareBtn.getAttribute("aria-disabled") !== "true") {
+        globalScope.__railPendingAction = { kind: "fare", href: fareHref, at: Date.now() };
         enabledFareBtn.click();
         report.clickedActions.push("calculate_fare");
         railReportAction("clicked", "calculate_fare");
@@ -3231,8 +3369,64 @@
 
   function applyPaymentSelection(scope, config, report) {
     if (globalScope.__TATKAL_SIMULATOR_MODE__) return;
+    var wantWallet = isWalletPaymentMode(config);
     var payRoot = scope.querySelector("app-payment-options");
+
+    if (!payRoot && wantWallet && /payment|review/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
+      payRoot = scope.body || scope;
+    }
     if (!payRoot || isUserLockedNode(payRoot)) return;
+
+    if (wantWallet) {
+      if (!payRoot.getAttribute("data-tatkal-pay-method")) {
+        var cats = Array.from(payRoot.querySelectorAll('.bank-type, [role="tab"], button, [role="button"], div.cursor-pointer, label'));
+        var exactWalletCat = cats.find(function (el) {
+          if (!isVisible(el) || (el.closest && el.closest("header, nav, app-login"))) return false;
+          var t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          return t.length <= 90 && /\b(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b/.test(t);
+        });
+        var genericWalletCat = exactWalletCat || cats.find(function (el) {
+          if (!isVisible(el) || (el.closest && el.closest("header, nav, app-login"))) return false;
+          var t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          return t.length <= 90 && /\bwallets?\b/.test(t) && t.indexOf("bhim") === -1 && t.indexOf("upi") === -1;
+        });
+        if (genericWalletCat) {
+          payRoot.setAttribute("data-tatkal-pay-method", "IRCTC_EWALLET");
+          genericWalletCat.click();
+          report.clickedActions.push("payment_method_irctc_ewallet");
+        }
+      }
+
+      if (!payRoot.getAttribute("data-tatkal-pay-provider")) {
+        var walletSubs = Array.from(payRoot.querySelectorAll(".bank-text, button, [role='radio'], [role='button'], label, div.cursor-pointer"));
+        var walletPick = walletSubs.find(function (el) {
+          if (!isVisible(el) || (el.closest && el.closest("header, nav, app-login"))) return false;
+          var t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          return t.length <= 90 && /\b(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b/.test(t);
+        });
+        if (walletPick) {
+          payRoot.setAttribute("data-tatkal-pay-provider", "irctc_ewallet");
+          if (!isControlSelected(walletPick)) walletPick.click();
+          report.clickedActions.push("payment_provider:irctc_ewallet");
+        }
+      }
+
+      var pinVal = String(config.walletPin || "");
+      if (pinVal) {
+        var pinCandidates = Array.from(payRoot.querySelectorAll('input[type="password"], input[placeholder*="Transaction" i], input[placeholder*="Wallet" i], input[placeholder*="PIN" i], input[formcontrolname*="txn" i], input[name*="password" i]'));
+        var pinInput = pinCandidates.find(function (inp) {
+          if (!isVisible(inp) || inp.disabled || isUserLockedNode(inp)) return false;
+          if (inp.closest && inp.closest("app-login, header, nav")) return false;
+          var meta = [inp.placeholder || "", inp.name || "", inp.id || "", inp.getAttribute && inp.getAttribute("formcontrolname") || ""].join(" ");
+          return !/\b(otp|captcha|user)\b/i.test(meta);
+        });
+        if (pinInput && pinInput.value !== pinVal) {
+          setNativeInputValue(pinInput, pinVal);
+          report.filledFields.push("wallet_txn_pin");
+        }
+      }
+      return;
+    }
 
     if (!payRoot.getAttribute("data-tatkal-pay-method")) {
       var bankTypes = payRoot.querySelectorAll(".bank-type.ng-star-inserted, .bank-type");
@@ -3478,6 +3672,9 @@
         globalScope.__tatkalBetaPaxIndex = 0;
         globalScope.__railPassengerFlow = null;
         globalScope.__railFareClickedKey = null;
+        globalScope.__railPendingAction = null;
+        globalScope.__railRetryState = null;
+        clearTimeout(globalScope.__railRetryTimer);
         globalScope.__railLastTraces = null;
         globalScope.__railLastReportSig = null;
       }
@@ -3500,6 +3697,10 @@
 
     railTrace("popups","start");
     dismissIrctcPopups(scope, report);
+    if (handleTatkalErrorRecovery(scope, config, selectors, report)) {
+      flushReportToDiagnostics(report);
+      return report;
+    }
     railTrace("login","check");
     handleBetaLogin(scope, config, selectors, report);
     railTrace("login",globalScope.__tatkalIsLoggedIn ? "detected" : "unconfirmed");

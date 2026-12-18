@@ -692,27 +692,50 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
               </h3>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300">UPI / Payment App</label>
+                  <label className="block text-xs font-medium text-slate-300">Payment Mode / App</label>
                   <select
-                    value={draft.upiApp}
-                    onChange={(e) => handleField('upiApp', e.target.value)}
+                    value={draft.paymentMode === 'IRCTC_EWALLET' ? 'IRCTC_EWALLET' : draft.upiApp}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      syncDraft({
+                        ...draft,
+                        upiApp: val,
+                        paymentMode: val === 'IRCTC_EWALLET' ? 'IRCTC_EWALLET' : 'UPI',
+                      });
+                    }}
                     className={selectClass}
                   >
                     <option value="BHIM_UPI">BHIM / Direct UPI VPA</option>
                     <option value="GPAY">Google Pay (GPay)</option>
                     <option value="PHONEPE">PhonePe</option>
                     <option value="PAYTM">Paytm</option>
+                    <option value="IRCTC_EWALLET">IRCTC eWallet / R-Wallet</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300">UPI VPA ID</label>
-                  <input
-                    type="text"
-                    value={draft.upiVpa}
-                    onChange={(e) => handleField('upiVpa', e.target.value)}
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
+                {draft.upiApp === 'IRCTC_EWALLET' || draft.paymentMode === 'IRCTC_EWALLET' ? (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300">
+                      eWallet / R-Wallet PIN
+                    </label>
+                    <input
+                      type="password"
+                      value={draft.walletPin || ''}
+                      onChange={(e) => handleField('walletPin', e.target.value)}
+                      placeholder="Transaction Password (Optional)"
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300">UPI VPA ID</label>
+                    <input
+                      type="text"
+                      value={draft.upiVpa}
+                      onChange={(e) => handleField('upiVpa', e.target.value)}
+                      className={`${inputClass} font-mono`}
+                    />
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-medium text-slate-300">Optional GSTIN</label>
                   <input

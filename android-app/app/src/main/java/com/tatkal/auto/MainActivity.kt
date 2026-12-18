@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cbBookOnlyConfirm: CheckBox
     private lateinit var spinnerUpiApp: Spinner
     private lateinit var etUpiVpa: EditText
+    private lateinit var etWalletPin: EditText
     private lateinit var etGstin: EditText
     private lateinit var etTargetUrl: EditText
     private lateinit var switchAutoFill: SwitchMaterial
@@ -219,7 +220,8 @@ class MainActivity : AppCompatActivity() {
             "BHIM / Direct UPI" to "BHIM_UPI",
             "Google Pay (GPay)" to "GPAY",
             "PhonePe" to "PHONEPE",
-            "Paytm" to "PAYTM"
+            "Paytm" to "PAYTM",
+            "IRCTC eWallet / R-Wallet" to "IRCTC_EWALLET"
         )
         private val REFRESH_OPTIONS = listOf(
             "59:55" to "59:55",
@@ -355,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         cbBookOnlyConfirm = findViewById(R.id.cbBookOnlyConfirm)
         spinnerUpiApp = findViewById(R.id.spinnerUpiApp)
         etUpiVpa = findViewById(R.id.etUpiVpa)
+        etWalletPin = findViewById(R.id.etWalletPin)
         etGstin = findViewById(R.id.etGstin)
         etTargetUrl = findViewById(R.id.etTargetUrl)
         switchAutoFill = findViewById(R.id.switchAutoFill)
@@ -409,6 +412,19 @@ class MainActivity : AppCompatActivity() {
         spinnerQuota.adapter = makeDarkSpinnerAdapter(QUOTA_PAIRS.map { it.first })
         spinnerAutoRefresh.adapter = makeDarkSpinnerAdapter(REFRESH_OPTIONS.map { it.first })
         spinnerUpiApp.adapter = makeDarkSpinnerAdapter(UPI_PAIRS.map { it.first })
+        spinnerUpiApp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                updatePaymentFieldsVisibility()
+            }
+        }
+    }
+
+    private fun updatePaymentFieldsVisibility() {
+        val selectedCode = UPI_PAIRS.getOrNull(spinnerUpiApp.selectedItemPosition)?.second ?: "BHIM_UPI"
+        val isWallet = selectedCode == "IRCTC_EWALLET"
+        etUpiVpa.visibility = if (isWallet) View.GONE else View.VISIBLE
+        etWalletPin.visibility = if (isWallet) View.VISIBLE else View.GONE
     }
 
     private fun setupTabs() {
@@ -671,11 +687,14 @@ class MainActivity : AppCompatActivity() {
         cbAutoUpgrade.isChecked = p.optBoolean("autoUpgrade", true)
         cbBookOnlyConfirm.isChecked = p.optBoolean("bookOnlyConfirm", true)
 
-        val upiCode = p.optString("upiApp", "BHIM_UPI")
+        val payMode = p.optString("paymentMode", "UPI")
+        val upiCode = if (payMode == "IRCTC_EWALLET") "IRCTC_EWALLET" else p.optString("upiApp", "BHIM_UPI")
         val upiIdx = UPI_PAIRS.indexOfFirst { it.second == upiCode }.coerceAtLeast(0)
         spinnerUpiApp.setSelection(upiIdx, false)
 
         etUpiVpa.setText(p.optString("upiVpa"))
+        etWalletPin.setText(p.optString("walletPin"))
+        updatePaymentFieldsVisibility()
         etGstin.setText(p.optString("gstin"))
         etTargetUrl.setText(appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL))
         switchAutoFill.isChecked = appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
@@ -875,6 +894,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val upiApp = UPI_PAIRS.getOrNull(spinnerUpiApp.selectedItemPosition)?.second ?: "BHIM_UPI"
+        val paymentMode = if (upiApp == "IRCTC_EWALLET") "IRCTC_EWALLET" else "UPI"
 
         active.apply {
             put("formName", formName)
@@ -893,9 +913,10 @@ class MainActivity : AppCompatActivity() {
             put("autoRefreshSecond", refreshSecond)
             put("autoUpgrade", cbAutoUpgrade.isChecked)
             put("bookOnlyConfirm", cbBookOnlyConfirm.isChecked)
-            put("paymentMode", "UPI")
+            put("paymentMode", paymentMode)
             put("upiApp", upiApp)
             put("upiVpa", etUpiVpa.text.toString().trim())
+            put("walletPin", etWalletPin.text.toString())
             put("gstin", etGstin.text.toString().trim())
             put("passengers", paxArray)
             put("children", childArray)

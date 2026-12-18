@@ -360,8 +360,14 @@
       }
     }
     let upiState = "missing";
+    const wantWallet = cfg.paymentMode === "IRCTC_EWALLET" || cfg.upiApp === "IRCTC_EWALLET";
     const upiNodes = Array.from(document.querySelectorAll('input[type="radio"],[role="radio"],button,[role="button"],label')).filter(visible);
-    const upiNode = upiNodes.find(n => /^(?:pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/i.test((n.innerText || n.textContent || n.getAttribute?.("aria-label") || "").replace(/\s+/g," ").trim()));
+    const upiNode = upiNodes.find(n => {
+      const txt = (n.innerText || n.textContent || n.getAttribute?.("aria-label") || "").replace(/\s+/g," ").trim();
+      return wantWallet
+        ? /\b(?:pay\s+through\s+)?(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b|\bcredit.*wallet|\bwallets?\b/i.test(txt)
+        : /^(?:pay\s+through\s+)?bhim\s*\/?\s*upi$|^upi$/i.test(txt);
+    });
     if (upiNode) {
       const sel = Boolean(upiNode.checked || upiNode.getAttribute?.("aria-checked")==="true" || upiNode.getAttribute?.("aria-pressed")==="true" || upiNode.querySelector?.('input[type="radio"]:checked'));
       upiState = sel ? "selected" : "unselected";

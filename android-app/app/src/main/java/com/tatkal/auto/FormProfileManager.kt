@@ -47,6 +47,7 @@ class FormProfileManager(context: Context) {
                 put("paymentMode", "UPI")
                 put("upiApp", "BHIM_UPI")
                 put("upiVpa", "")
+                put("walletPin", "")
                 put("passengers", JSONArray().apply {
                     put(JSONObject().apply {
                         put("name", "Jitendra Tomar")
@@ -171,7 +172,8 @@ class FormProfileManager(context: Context) {
             "journeyDate",
             "trainNumber",
             "gstin",
-            "upiVpa"
+            "upiVpa",
+            "walletPin"
         )
         for (key in stringFields) {
             val value = captured.optString(key, "").trim()
@@ -195,7 +197,9 @@ class FormProfileManager(context: Context) {
 
         val rawUpiApp = captured.optString("upiApp", "").trim()
         if (rawUpiApp.isNotEmpty()) {
-            active.put("upiApp", normalizeUpiApp(rawUpiApp))
+            val normalizedPay = normalizeUpiApp(rawUpiApp)
+            active.put("upiApp", normalizedPay)
+            active.put("paymentMode", if (normalizedPay == "IRCTC_EWALLET") "IRCTC_EWALLET" else "UPI")
             capturedCount++
         }
 
@@ -372,6 +376,7 @@ class FormProfileManager(context: Context) {
     private fun normalizeUpiApp(raw: String): String {
         val u = raw.uppercase()
         return when {
+            u.contains("EWALLET") || u.contains("RWALLET") || u.contains("WALLET") -> "IRCTC_EWALLET"
             u.contains("GPAY") || u.contains("GOOGLE") -> "GPAY"
             u.contains("PHONEPE") -> "PHONEPE"
             u.contains("PAYTM") -> "PAYTM"

@@ -744,7 +744,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="8dp"
-                                android:text="UPI Payment App"
+                                android:text="Payment Mode / App"
                                 android:textColor="#CBD5E1"
                                 android:textSize="12sp" />
 
@@ -769,6 +769,22 @@
                                 android:textColor="#FFFFFF"
                                 android:textColorHint="#64748B"
                                 android:textSize="14sp" />
+
+                            <EditText
+                                android:id="@+id/etWalletPin"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:hint="eWallet / R-Wallet Transaction Password (Optional)"
+                                android:inputType="textPassword"
+                                android:minHeight="44dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="10dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp"
+                                android:visibility="gone" />
 
                             <EditText
                                 android:id="@+id/etGstin"

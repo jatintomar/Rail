@@ -1121,6 +1121,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                         <option value="GPAY">Google Pay (GPay)</option>
                         <option value="PHONEPE">PhonePe</option>
                         <option value="PAYTM">Paytm</option>
+                        <option value="IRCTC_EWALLET">IRCTC eWallet / R-Wallet</option>
                       </select>
                     </div>
 

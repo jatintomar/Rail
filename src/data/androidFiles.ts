@@ -464,6 +464,7 @@ export interface BookingFormProfile {
   paymentMode: string;
   upiApp: string;
   upiVpa: string;
+  walletPin?: string;
   passengers: PassengerConfig[];
   children?: ChildConfig[];
 }
@@ -493,6 +494,7 @@ export const DEFAULT_PROFILES: BookingFormProfile[] = [
     paymentMode: 'UPI',
     upiApp: 'BHIM_UPI',
     upiVpa: 'traveler@okaxis',
+    walletPin: '',
     passengers: [
       {
         name: 'Jitendra Tomar',
