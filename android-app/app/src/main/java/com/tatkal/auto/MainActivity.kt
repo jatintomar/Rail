@@ -37,6 +37,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import androidx.webkit.UserAgentMetadata
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -152,6 +155,7 @@ class MainActivity : AppCompatActivity() {
     private var suppressStationAutocomplete = false
     private var webGeneration = 0L
     private var isWebAutoFillPaused = false
+    private var akamaiRecoveryAttempted = false
     private var scheduledTriggerKeyFired: String = ""
 
     private val profileIds = mutableListOf<String>()
@@ -1468,13 +1472,36 @@ class MainActivity : AppCompatActivity() {
             if (it.contains("/eticket", ignoreCase = true)) it else DEFAULT_URL
         }
         if (freshBooking || webView.url.isNullOrBlank() || overrideUrl != null) {
+            akamaiRecoveryAttempted = false
             webGeneration++
-            webView.loadUrl(safeUrl)
+            loadWebViewUrl(safeUrl)
         } else if (!isWebAutoFillPaused) {
             injectAndRunAutoFill()
         }
         if (autoRunCaptureHint) {
             executeFormCapture()
+        }
+    }
+
+    private fun loadWebViewUrl(targetUrl: String) {
+        webView.loadUrl(
+            targetUrl,
+            mapOf("Accept-Language" to "en-IN,en-US;q=0.9,en;q=0.8")
+        )
+    }
+
+    private fun resetWebSessionAndReload(targetUrl: String) {
+        val cookieManager = android.webkit.CookieManager.getInstance()
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        cookieManager.removeAllCookies {
+            cookieManager.flush()
+            clockHandler.postDelayed({
+                if (webBookingOverlay.isShown) {
+                    webView.clearCache(true)
+                    webView.clearHistory()
+                    loadWebViewUrl(targetUrl)
+                }
+            }, 950L)
         }
     }
 
@@ -1495,7 +1522,52 @@ class MainActivity : AppCompatActivity() {
             setSupportMultipleWindows(false)
             allowFileAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            userAgentString = userAgentString.replace("; wv", "")
+
+            val rawUa = userAgentString ?: ""
+            val chromeMatch = Regex("Chrome/(\\d+)(\\.[\\d.]+)?").find(rawUa)
+            val majorVer = chromeMatch?.groupValues?.getOrNull(1)?.ifBlank { "131" } ?: "131"
+            val fullVerSuffix = chromeMatch?.groupValues?.getOrNull(2).orEmpty()
+            val fullVer = if (fullVerSuffix.isNotBlank()) "$majorVer$fullVerSuffix" else "$majorVer.0.0.0"
+            val osMajor = (android.os.Build.VERSION.RELEASE ?: "14")
+                .split(".")
+                .firstOrNull()
+                ?.filter { it.isDigit() }
+                ?.ifBlank { "14" } ?: "14"
+
+            userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$majorVer.0.0.0 Mobile Safari/537.36"
+
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(this, emptySet())
+            }
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                val metadata = UserAgentMetadata.Builder()
+                    .setBrandVersionList(
+                        listOf(
+                            UserAgentMetadata.BrandVersion.Builder()
+                                .setBrand("Google Chrome")
+                                .setMajorVersion(majorVer)
+                                .setFullVersion(fullVer)
+                                .build(),
+                            UserAgentMetadata.BrandVersion.Builder()
+                                .setBrand("Chromium")
+                                .setMajorVersion(majorVer)
+                                .setFullVersion(fullVer)
+                                .build(),
+                            UserAgentMetadata.BrandVersion.Builder()
+                                .setBrand("Not_A Brand")
+                                .setMajorVersion("24")
+                                .setFullVersion("24.0.0.0")
+                                .build()
+                        )
+                    )
+                    .setFullVersion(fullVer)
+                    .setPlatform("Android")
+                    .setPlatformVersion("$osMajor.0.0")
+                    .setModel(android.os.Build.MODEL ?: "")
+                    .setMobile(true)
+                    .build()
+                WebSettingsCompat.setUserAgentMetadata(this, metadata)
+            }
         }
 
         webView.addJavascriptInterface(
@@ -1549,6 +1621,27 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                errorResponse: android.webkit.WebResourceResponse?
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true && errorResponse?.statusCode == 403) {
+                    clockHandler.post {
+                        if (!akamaiRecoveryAttempted) {
+                            akamaiRecoveryAttempted = true
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Access Denied detected — resetting session...",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            resetWebSessionAndReload(request.url?.toString() ?: DEFAULT_URL)
+                        }
+                    }
+                }
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 webGeneration++
@@ -1558,19 +1651,34 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 cookieManager.flush()
                 if (url != webView.url || !webBookingOverlay.isShown) return
-                if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    injectAndRunAutoFill()
-                    scheduleAutoFill(700L)
-                    scheduleAutoFill(1850L)
-                    scheduleAutoFill(3600L)
+                val capturedGen = webGeneration
+                view?.evaluateJavascript(
+                    "(document.title || '') + '|' + ((document.body && document.body.innerText) || '').slice(0, 260)"
+                ) { rawSnippet ->
+                    if (capturedGen != webGeneration || !webBookingOverlay.isShown) return@evaluateJavascript
+                    val text = rawSnippet.orEmpty().lowercase()
+                    if (text.contains("access denied") &&
+                        (text.contains("edgesuite") || text.contains("permission to access"))
+                    ) {
+                        if (!akamaiRecoveryAttempted) {
+                            akamaiRecoveryAttempted = true
+                            resetWebSessionAndReload(url ?: DEFAULT_URL)
+                        }
+                        return@evaluateJavascript
+                    }
+                    if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
+                        scheduleAutoFill(750L)
+                        scheduleAutoFill(1850L)
+                        scheduleAutoFill(3600L)
+                    }
                 }
             }
 
             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                 super.doUpdateVisitedHistory(view, url, isReload)
                 if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
-                    scheduleAutoFill(400L)
-                    scheduleAutoFill(1200L)
+                    scheduleAutoFill(650L)
+                    scheduleAutoFill(1500L)
                 }
             }
         }
@@ -1605,6 +1713,7 @@ class MainActivity : AppCompatActivity() {
             popup.menu.add(0, 3, 2, getString(R.string.btn_auto_scan))
             popup.menu.add(0, 4, 3, getString(R.string.btn_view_selectors))
             popup.menu.add(0, 5, 4, "Reload IRCTC BETA")
+            popup.menu.add(0, 6, 5, "Reset Cookies & Reload")
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> executeFormCapture()
@@ -1616,7 +1725,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     3 -> executeDomScanner()
                     4 -> showViewSelectorsDialog()
-                    5 -> webView.loadUrl(DEFAULT_URL)
+                    5 -> {
+                        akamaiRecoveryAttempted = false
+                        loadWebViewUrl(DEFAULT_URL)
+                    }
+                    6 -> {
+                        akamaiRecoveryAttempted = true
+                        resetWebSessionAndReload(webView.url ?: DEFAULT_URL)
+                    }
                 }
                 true
             }
