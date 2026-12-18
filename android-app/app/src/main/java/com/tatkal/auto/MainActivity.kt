@@ -248,7 +248,8 @@ class MainActivity : AppCompatActivity() {
         val code: String,
         val fare: String,
         val status: String,
-        val available: Boolean
+        val subStatus: String = "",
+        val statusColorHex: String = "#22C55E"
     )
 
     private data class TrainOption(
@@ -1196,6 +1197,7 @@ class MainActivity : AppCompatActivity() {
     private fun openTrainPickerForDate(baseDate: LocalDate) {
         val rawSrc = etSrcStation.text.toString().trim()
         val rawDst = etDstStation.text.toString().trim()
+        val activeQuota = QUOTA_PAIRS.getOrNull(spinnerQuota.selectedItemPosition)?.second ?: "GN"
         val quickSrc = formProfileManager.extractStationCode(rawSrc)
         val quickDst = formProfileManager.extractStationCode(rawDst)
 
@@ -1224,7 +1226,7 @@ class MainActivity : AppCompatActivity() {
                 renderDateStrip(baseDate, resolvedSrc, resolvedDst)
             }
 
-            loadTrainsForRoute(resolvedSrc, resolvedDst, baseDate)
+            loadTrainsForRoute(resolvedSrc, resolvedDst, baseDate, activeQuota)
         }
     }
 
@@ -1247,13 +1249,14 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(if (isSelected) Color.parseColor("#FFFFFF") else Color.parseColor("#94A3B8"))
                 setBackgroundColor(if (isSelected) Color.parseColor("#6D28D9") else Color.TRANSPARENT)
                 setOnClickListener {
+                    val activeQuota = QUOTA_PAIRS.getOrNull(spinnerQuota.selectedItemPosition)?.second ?: "GN"
                     etJourneyDate.setText(d.toString())
                     renderDateStrip(d, srcCode, dstCode)
                     progressTrainSearch.visibility = View.VISIBLE
                     btnRetryTrainSearch.visibility = View.GONE
                     llTrainCardsContainer.removeAllViews()
                     thread {
-                        loadTrainsForRoute(srcCode, dstCode, d)
+                        loadTrainsForRoute(srcCode, dstCode, d, activeQuota)
                     }
                 }
             }
@@ -1261,26 +1264,177 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadTrainsForRoute(srcCode: String, dstCode: String, date: LocalDate) {
+    private fun loadTrainsForRoute(srcCode: String, dstCode: String, date: LocalDate, quota: String = "GN") {
         runOnUiThread {
             tvTrainDateHeader.text = date.format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US))
             llTrainCardsContainer.removeAllViews()
             progressTrainSearch.visibility = View.VISIBLE
             btnRetryTrainSearch.visibility = View.GONE
-            tvTrainFetchNote.text = "Fetching all online trains ($srcCode -> $dstCode)..."
+            tvTrainFetchNote.text = "Fetching all online trains & seat availability ($srcCode -> $dstCode)..."
         }
 
-        val fetched = fetchErailTrains(srcCode, dstCode, date)
+        val liveTrains = fetchConfirmTktTrains(srcCode, dstCode, date, quota)
+        val usedLive = liveTrains.isNotEmpty()
+        val fetched = if (usedLive) liveTrains else fetchErailTrains(srcCode, dstCode, date)
         runOnUiThread {
             progressTrainSearch.visibility = View.GONE
             if (fetched.isNotEmpty()) {
                 btnRetryTrainSearch.visibility = View.GONE
-                tvTrainFetchNote.text = "Online · ${fetched.size} trains ($srcCode -> $dstCode) · Tap class card"
+                tvTrainFetchNote.text = if (usedLive) {
+                    "Live · ${fetched.size} trains ($srcCode -> $dstCode · $quota) · Tap class"
+                } else {
+                    "Online · ${fetched.size} trains ($srcCode -> $dstCode) · Tap class"
+                }
                 renderTrainCards(fetched)
             } else {
                 btnRetryTrainSearch.visibility = View.VISIBLE
                 tvTrainFetchNote.text = "No live trains loaded for $srcCode -> $dstCode. Check station names or tap Retry Online."
             }
+        }
+    }
+
+    private fun fetchConfirmTktTrains(
+        srcCode: String,
+        dstCode: String,
+        date: LocalDate,
+        quota: String
+    ): List<TrainOption> {
+        if (srcCode.isBlank() || dstCode.isBlank()) return emptyList()
+        return try {
+            val doj = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.US))
+            val urlStr = "https://cttrainsapi.confirmtkt.com/api/v1/trains/search?sourceStationCode=$srcCode&destinationStationCode=$dstCode&addAvailability=true&dateOfJourney=$doj&quota=GN"
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+
+            val root = JSONObject(body)
+            val data = root.optJSONObject("data") ?: return emptyList()
+            val trainList = data.optJSONArray("trainList") ?: return emptyList()
+            val dayChars = listOf("M", "T", "W", "T", "F", "S", "S")
+            val dayIndex = date.dayOfWeek.value - 1
+            val preferTatkal = quota == "TQ" || quota == "PT"
+            val runningOnDate = mutableListOf<TrainOption>()
+            val allRouteTrains = mutableListOf<TrainOption>()
+
+            fun optCleanStr(obj: JSONObject?, key: String): String {
+                if (obj == null || obj.isNull(key)) return ""
+                return obj.optString(key, "").trim().let { if (it.equals("null", ignoreCase = true)) "" else it }
+            }
+
+            for (i in 0 until trainList.length()) {
+                val obj = trainList.optJSONObject(i) ?: continue
+                val trainNo = optCleanStr(obj, "trainNumber")
+                val trainName = optCleanStr(obj, "trainName")
+                if (trainNo.isBlank() || trainName.isBlank()) continue
+
+                val depTime = optCleanStr(obj, "departureTime").ifBlank { "--:--" }
+                val arrTime = optCleanStr(obj, "arrivalTime").ifBlank { "--:--" }
+                val fromStn = optCleanStr(obj, "fromStnCode").ifBlank { srcCode }
+                val toStn = optCleanStr(obj, "toStnCode").ifBlank { dstCode }
+                val durRaw = optCleanStr(obj, "duration")
+                val durMins = durRaw.toIntOrNull() ?: obj.optInt("duration", -1)
+                val durationFormatted = when {
+                    durMins >= 0 -> "${durMins / 60}h %02dm".format(durMins % 60)
+                    durRaw.contains(":") -> {
+                        val parts = durRaw.split(":")
+                        "${parts.getOrNull(0)?.toIntOrNull() ?: 0}h ${parts.getOrNull(1) ?: "00"}m"
+                    }
+                    else -> "--"
+                }
+
+                val runMask = optCleanStr(obj, "runningDays")
+                val daysLabel = buildString {
+                    for (d in 0 until 7) {
+                        if (d > 0) append(" ")
+                        val runs = d < runMask.length && runMask[d] == '1'
+                        append(if (runs) dayChars[d] else "·")
+                    }
+                }
+
+                val avlClassesArr = obj.optJSONArray("avlClasses")
+                val gnCache = obj.optJSONObject("availabilityCache")
+                val tqCache = obj.optJSONObject("availabilityCacheTatkal")
+                val classes = mutableListOf<TrainClassFare>()
+
+                if (avlClassesArr != null) {
+                    for (cIdx in 0 until avlClassesArr.length()) {
+                        val clsCode = avlClassesArr.optString(cIdx).trim().uppercase()
+                        if (clsCode.isBlank() || clsCode == "GN") continue
+
+                        val tqInfo = tqCache?.optJSONObject(clsCode)
+                        val gnInfo = gnCache?.optJSONObject(clsCode)
+                        val chosenInfo = if (preferTatkal) (tqInfo ?: gnInfo) else (gnInfo ?: tqInfo)
+                        val usedQuotaTag = if (chosenInfo === tqInfo && tqInfo != null && preferTatkal) "TQ" else ""
+
+                        val fareRaw = optCleanStr(chosenInfo, "fare")
+                        val fareInt = fareRaw.toDoubleOrNull()?.toInt()
+                        val fareLabel = if (fareInt != null && fareInt > 0) "₹$fareInt" else "—"
+
+                        val disp = optCleanStr(chosenInfo, "availabilityDisplayName")
+                            .ifBlank { optCleanStr(chosenInfo, "regretDisplayName") }
+                            .ifBlank { optCleanStr(chosenInfo, "availability") }
+                            .ifBlank { "Tap" }
+
+                        val pred = optCleanStr(chosenInfo, "predictionDisplayName")
+                        val upperDisp = disp.uppercase(Locale.US)
+                        val colorHex = when {
+                            upperDisp.contains("AVL") || upperDisp.contains("AVAILABLE") -> "#22C55E"
+                            upperDisp.contains("RAC") -> "#2DD4BF"
+                            upperDisp.contains("REGRET") || upperDisp.contains("NOT") || upperDisp.contains("CANCEL") -> "#EF4444"
+                            upperDisp.contains("WL") -> "#F59E0B"
+                            else -> "#94A3B8"
+                        }
+                        val sub = when {
+                            usedQuotaTag.isNotBlank() && pred.contains("%") -> "TQ · $pred"
+                            usedQuotaTag.isNotBlank() -> "TQ"
+                            pred.contains("%") -> pred
+                            else -> ""
+                        }
+
+                        classes.add(
+                            TrainClassFare(
+                                code = clsCode,
+                                fare = fareLabel,
+                                status = disp,
+                                subStatus = sub,
+                                statusColorHex = colorHex
+                            )
+                        )
+                    }
+                }
+
+                if (classes.isEmpty()) continue
+
+                val option = TrainOption(
+                    number = trainNo,
+                    name = trainName,
+                    days = daysLabel,
+                    depTime = "$depTime $fromStn",
+                    duration = durationFormatted,
+                    arrTime = "$arrTime $toStn",
+                    classes = classes
+                )
+                allRouteTrains.add(option)
+                val runsSelectedDay = dayIndex in runMask.indices && runMask[dayIndex] == '1'
+                if (runsSelectedDay || runMask.length < 7) {
+                    runningOnDate.add(option)
+                }
+            }
+
+            (if (runningOnDate.isNotEmpty()) runningOnDate else allRouteTrains)
+                .sortedBy { it.depTime }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -1305,12 +1459,16 @@ class MainActivity : AppCompatActivity() {
             val dayIndex = date.dayOfWeek.value - 1 // 0 = Monday .. 6 = Sunday
             val runningOnDate = mutableListOf<TrainOption>()
             val allRouteTrains = mutableListOf<TrainOption>()
-            val classBitmapOrder = listOf("1A", "2A", "3A", "CC", "FC", "SL", "2S", "3E")
+            val classBitmapMap = mapOf(
+                0 to "1A", 1 to "2A", 2 to "3A", 3 to "CC", 4 to "FC",
+                5 to "SL", 6 to "2S", 7 to "3E", 10 to "EC"
+            )
+            val codeToBitmapIdx = classBitmapMap.entries.associate { (k, v) -> v to k }
             val dayChars = listOf("M", "T", "W", "T", "F", "S", "S")
 
             for (rawRecord in records) {
                 val fields = rawRecord.split("~")
-                if (fields.size < 15) continue
+                if (fields.size < 22) continue
                 val trainNo = fields[0].trim()
                 val trainName = fields[1].trim()
                 if (!trainNo.matches(Regex("^\\d{4,5}$")) || trainName.isBlank()) continue
@@ -1333,26 +1491,30 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val classBitmap = fields.getOrNull(14)?.trim() ?: ""
-                val fareBlocks = fields.getOrNull(34)?.split(":") ?: emptyList()
+                val classBitmap = fields.getOrNull(21)?.trim() ?: ""
+                val fareBlocks = fields.getOrNull(41)?.split(":") ?: emptyList()
+                val pipeClasses = fields.getOrNull(62)?.split("|") ?: emptyList()
                 val classes = mutableListOf<TrainClassFare>()
 
-                for (idx in classBitmapOrder.indices) {
-                    if (idx < classBitmap.length && classBitmap[idx] == '1') {
-                        val code = classBitmapOrder[idx]
-                        val fareToken = fareBlocks.getOrNull(2 + idx)?.split(",")?.firstOrNull()?.trim() ?: ""
-                        val fareVal = fareToken.toIntOrNull()
-                        val fareLabel = if (fareVal != null && fareVal > 0) "₹$fareVal" else "Tap"
-                        classes.add(TrainClassFare(code, fareLabel, "Tap to Book", true))
-                    }
+                for (entry in pipeClasses) {
+                    val code = entry.substringBefore(":").trim().uppercase()
+                    if (code.isBlank() || code == "GN") continue
+                    val idx = codeToBitmapIdx[code]
+                    val fareToken = if (idx != null) {
+                        fareBlocks.getOrNull(2 + idx)?.split(",")?.firstOrNull()?.trim().orEmpty()
+                    } else ""
+                    val fareVal = fareToken.toIntOrNull()
+                    val fareLabel = if (fareVal != null && fareVal > 0) "₹$fareVal" else "—"
+                    classes.add(TrainClassFare(code, fareLabel, "Tap", "", "#22C55E"))
                 }
 
                 if (classes.isEmpty()) {
-                    val pipeClasses = fields.getOrNull(49)?.split("|") ?: emptyList()
-                    for (entry in pipeClasses) {
-                        val code = entry.substringBefore(":").trim()
-                        if (code.isNotBlank() && code != "GN") {
-                            classes.add(TrainClassFare(code, "Tap", "Check Web", true))
+                    for ((idx, code) in classBitmapMap) {
+                        if (idx < classBitmap.length && classBitmap[idx] == '1') {
+                            val fareToken = fareBlocks.getOrNull(2 + idx)?.split(",")?.firstOrNull()?.trim().orEmpty()
+                            val fareVal = fareToken.toIntOrNull()
+                            val fareLabel = if (fareVal != null && fareVal > 0) "₹$fareVal" else "—"
+                            classes.add(TrainClassFare(code, fareLabel, "Tap", "", "#22C55E"))
                         }
                     }
                 }
@@ -1366,8 +1528,8 @@ class MainActivity : AppCompatActivity() {
                     arrTime = "$arrRaw $dstCode",
                     classes = classes.ifEmpty {
                         listOf(
-                            TrainClassFare("SL", "—", "Tap", true),
-                            TrainClassFare("3A", "—", "Tap", true)
+                            TrainClassFare("SL", "—", "Tap", "", "#22C55E"),
+                            TrainClassFare("3A", "—", "Tap", "", "#22C55E")
                         )
                     }
                 )
@@ -1410,24 +1572,32 @@ class MainActivity : AppCompatActivity() {
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply {
                         marginEnd = (8 * dp).toInt()
-                        minimumWidth = (92 * dp).toInt()
+                        minimumWidth = (96 * dp).toInt()
                     }
                 }
 
                 val topRow = TextView(this).apply {
-                    text = "${cls.code}    ${cls.fare}"
+                    text = "${cls.code}   ${cls.fare}"
                     setTextColor(Color.parseColor("#FFFFFF"))
                     textSize = 13f
                     setTypeface(null, Typeface.BOLD)
                 }
                 val statusRow = TextView(this).apply {
                     text = cls.status
-                    setTextColor(if (cls.available) Color.parseColor("#22C55E") else Color.parseColor("#F59E0B"))
+                    setTextColor(Color.parseColor(cls.statusColorHex))
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                 }
                 box.addView(topRow)
                 box.addView(statusRow)
+                if (cls.subStatus.isNotBlank()) {
+                    val subRow = TextView(this).apply {
+                        text = cls.subStatus
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        textSize = 10f
+                    }
+                    box.addView(subRow)
+                }
 
                 box.setOnClickListener {
                     etTrainNumber.setText(train.number)
