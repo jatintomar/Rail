@@ -585,6 +585,26 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                     onChange={(e) => handleField('journeyDate', e.target.value)}
                     className={inputClass}
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Today', offset: 0 },
+                      { label: 'Tomorrow (Tatkal)', offset: 1 },
+                      { label: '+2 Days', offset: 2 },
+                    ].map((chip) => (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => {
+                          const d = new Date(Date.now() + chip.offset * 86400_000);
+                          const iso = d.toISOString().slice(0, 10);
+                          handleField('journeyDate', iso);
+                        }}
+                        className="rounded border border-violet-500/40 bg-violet-950/40 px-2 py-0.5 text-[11px] font-medium text-violet-200 hover:bg-violet-900/50"
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300">Boarding Stn (Optional)</label>
@@ -612,6 +632,25 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                     onChange={(e) => handleField('travelClass', e.target.value)}
                     className={selectClass}
                   >
+                    <option value="2S">2S - Second Sitting</option>
+                    <option value="SL">SL - Sleeper</option>
+                    <option value="3E">3E - AC 3 Economy</option>
+                    <option value="3A">3A - AC 3 Tier</option>
+                    <option value="2A">2A - AC 2 Tier</option>
+                    <option value="1A">1A - First AC</option>
+                    <option value="CC">CC - AC Chair Car</option>
+                    <option value="EC">EC - Exec. Chair Car</option>
+                    <option value="EA">EA - Anubhuti Class</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-300">Backup Class (Fallback)</label>
+                  <select
+                    value={draft.backupClass || ''}
+                    onChange={(e) => handleField('backupClass', e.target.value)}
+                    className={selectClass}
+                  >
+                    <option value="">None (No Fallback)</option>
                     <option value="2S">2S - Second Sitting</option>
                     <option value="SL">SL - Sleeper</option>
                     <option value="3E">3E - AC 3 Economy</option>
@@ -676,7 +715,16 @@ export const SavedFormsView: React.FC<SavedFormsViewProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-end">
+                <div className="flex flex-col justify-end gap-2">
+                  <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.windowReminder !== false}
+                      onChange={(e) => handleField('windowReminder', e.target.checked)}
+                      className="rounded border-violet-500 bg-[#141428] text-violet-500"
+                    />
+                    <span>Pre-Login Reminder Alert (3 min before window)</span>
+                  </label>
                   <div className="flex w-full items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-xs text-amber-300">
                     <Clock className="h-4 w-4 shrink-0 text-amber-400" />
                     <span>{getTimingHint(draft.availabilityMode, draft.autoRefreshSecond)}</span>

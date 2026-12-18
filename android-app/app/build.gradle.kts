@@ -1,16 +1,10 @@
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
-val diagVersionCodeOverride = (project.findProperty("diagVersionCode") as String?)?.toIntOrNull()
-val diagVersionNameOverride = (project.findProperty("diagVersionName") as String?)?.takeIf { it.isNotBlank() }
-val diagEpochCode = ((System.currentTimeMillis() / 1000L) - 1765000000L).coerceAtLeast(2L).toInt()
-val diagStampName = "1.1-${SimpleDateFormat("yyMMdd.HHmmss", Locale.US).format(Date())}-diagnostic"
+val appVersionCodeOverride = (project.findProperty("appVersionCode") as String?)?.toIntOrNull()
+val appVersionNameOverride = (project.findProperty("appVersionName") as String?)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.tatkal.auto"
@@ -20,8 +14,8 @@ android {
         applicationId = "com.tatkal.auto"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCodeOverride ?: 1
+        versionName = appVersionNameOverride ?: "1.0"
     }
 
     signingConfigs {
@@ -37,13 +31,6 @@ android {
     }
 
     buildTypes {
-        create("diagnostic") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".debug"
-            matchingFallbacks += "debug"
-            isDebuggable = false
-            signingConfig = signingConfigs.getByName("debug")
-        }
         release {
             isMinifyEnabled = false
             val ksPath = System.getenv("KEYSTORE_PATH")
@@ -64,17 +51,6 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-    }
-}
-
-androidComponents {
-    onVariants(selector().withBuildType("diagnostic")) { variant ->
-        val resolvedCode = diagVersionCodeOverride ?: diagEpochCode
-        val resolvedName = diagVersionNameOverride ?: diagStampName
-        variant.outputs.forEach { output ->
-            output.versionCode.set(resolvedCode)
-            output.versionName.set(resolvedName)
-        }
     }
 }
 

@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">TatkalAuto</string>
     <string name="tab_website">IRCTC BETA</string>
-    <string name="tab_railconnect">RAILCONNECT</string>
     <string name="tab_beta_web">BETA TOOLS</string>
     <string name="btn_book_now">Book Now</string>
     <string name="btn_auto_scan">Auto-Scan</string>
@@ -10,8 +9,6 @@
     <string name="btn_save_from_web">Save from Web</string>
     <string name="btn_fill_now">Auto-Fill</string>
     <string name="btn_irctc_home">IRCTC</string>
-    <string name="accessibility_service_label">TatkalAuto Rail Connect Helper</string>
-    <string name="accessibility_service_desc">Automatically fills saved passenger, journey, and payment details inside the IRCTC Rail Connect app.</string>
     <string name="form_lock_title">Form Lock PIN</string>
     <string name="unlock_forms">Unlock Saved Forms</string>
 </resources>

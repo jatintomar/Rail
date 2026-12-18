@@ -16,10 +16,42 @@ class WebAppBridge(
     private val selectorManager: SelectorManager,
     private val formProfileManager: FormProfileManager,
     private val onSelectorsUpdated: ((Int) -> Unit)? = null,
-    private val onFormCapturedCallback: ((Int, String) -> Unit)? = null
+    private val onFormCapturedCallback: ((Int, String) -> Unit)? = null,
+    private val onStepCallback: ((String) -> Unit)? = null,
+    private val onCaptchaCallback: ((String) -> Unit)? = null,
+    private val onBookingConfirmedCallback: ((JSONObject) -> Unit)? = null
 ) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun onStepChanged(stepLabel: String) {
+        val clean = stepLabel.trim()
+        if (clean.isEmpty()) return
+        mainHandler.post {
+            onStepCallback?.invoke(clean)
+        }
+    }
+
+    @JavascriptInterface
+    fun onCaptchaDetected(stage: String) {
+        val clean = stage.trim().ifEmpty { "Page" }
+        mainHandler.post {
+            onCaptchaCallback?.invoke(clean)
+        }
+    }
+
+    @JavascriptInterface
+    fun onBookingConfirmed(jsonString: String) {
+        val parsed = try {
+            JSONObject(jsonString)
+        } catch (_: JSONException) {
+            null
+        } ?: return
+        mainHandler.post {
+            onBookingConfirmedCallback?.invoke(parsed)
+        }
+    }
 
     @JavascriptInterface
     fun onSelectorsScanned(jsonString: String) {

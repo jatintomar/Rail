@@ -400,7 +400,7 @@ export default function App() {
               {activeTab === 'simulator' &&
                 'Dark Obsidian Cockpit, IRCTC eTicket Auto-Fill & Website Capture'}
               {activeTab === 'forms' && 'Encrypted Booking Forms & Form Lock PIN'}
-              {activeTab === 'tools' && '8AM / 10AM / 11AM IST Timer & Rail Connect Helper'}
+              {activeTab === 'tools' && '8AM / 10AM / 11AM IST Timer & IRCTC BETA Portals'}
               {activeTab === 'code' && 'Complete Android Studio Dark Theme Upgrade Files'}
             </h1>
             <p className="mt-1 text-sm text-slate-400">

@@ -206,6 +206,84 @@
                                 app:strokeColor="#7F1D1D" />
                         </LinearLayout>
 
+                        <!-- Pre-Flight Tatkal Ready Check + IRCTC Ping Meter -->
+                        <LinearLayout
+                            android:id="@+id/llReadyCheckCard"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_dark_card"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvReadySummary"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="READY CHECK · Checking..."
+                                        android:textColor="#38BDF8"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvReadyPing"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:fontFamily="monospace"
+                                        android:text="IRCTC Ping: --"
+                                        android:textColor="#94A3B8"
+                                        android:textSize="11sp" />
+                                </LinearLayout>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnRunReadyCheck"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="34dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="34dp"
+                                    android:paddingHorizontal="10dp"
+                                    android:text="Ping &amp; Check"
+                                    android:textAllCaps="false"
+                                    android:textColor="#C4B5FD"
+                                    android:textSize="11sp"
+                                    app:strokeColor="#5B21B6" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/tvReadyDetails"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:textColor="#CBD5E1"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/btnBatteryOptimize"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="⚠ Battery Restricted — Tap to allow Unrestricted for UPI switch"
+                                android:textColor="#FACC15"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
                         <!-- IRCTC Login Section -->
                         <TextView
                             android:layout_width="match_parent"
@@ -453,6 +531,63 @@
                                     android:src="@drawable/ic_calendar" />
                             </LinearLayout>
 
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:orientation="horizontal">
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDateToday"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="34dp"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="Today"
+                                    android:textAllCaps="false"
+                                    android:textColor="#CBD5E1"
+                                    android:textSize="11sp"
+                                    app:strokeColor="#334155" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDateTomorrow"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:layout_weight="1.5"
+                                    android:backgroundTint="#5B21B6"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="34dp"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="Tomorrow (Tatkal)"
+                                    android:textAllCaps="false"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDatePlus2"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="0dp"
+                                    android:layout_height="34dp"
+                                    android:layout_weight="1"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="34dp"
+                                    android:paddingHorizontal="6dp"
+                                    android:text="+2 Days"
+                                    android:textAllCaps="false"
+                                    android:textColor="#CBD5E1"
+                                    android:textSize="11sp"
+                                    app:strokeColor="#334155" />
+                            </LinearLayout>
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -465,6 +600,21 @@
                                 android:id="@+id/spinnerClass"
                                 android:layout_width="match_parent"
                                 android:layout_height="44dp"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Backup Class (If Primary WL/Full)"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+
+                            <Spinner
+                                android:id="@+id/spinnerBackupClass"
+                                android:layout_width="match_parent"
+                                android:layout_height="42dp"
                                 android:layout_marginTop="4dp"
                                 android:background="@drawable/bg_dark_input" />
 
@@ -529,27 +679,51 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
-                                android:text="Boarding Stn"
+                                android:text="Boarding Stn (Optional — Route Stops or Search)"
                                 android:textColor="#E2E8F0"
                                 android:textSize="13sp" />
 
-                            <AutoCompleteTextView
-                                android:id="@+id/etBoardingStation"
+                            <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:background="@drawable/bg_dark_input"
-                                android:completionThreshold="2"
-                                android:dropDownHeight="220dp"
-                                android:hint="Optional (Type city or code)"
-                                android:inputType="textCapCharacters"
-                                android:minHeight="44dp"
-                                android:paddingHorizontal="14dp"
-                                android:paddingVertical="10dp"
-                                android:popupBackground="#141422"
-                                android:textColor="#FFFFFF"
-                                android:textColorHint="#64748B"
-                                android:textSize="14sp" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <AutoCompleteTextView
+                                    android:id="@+id/etBoardingStation"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_dark_input"
+                                    android:completionThreshold="2"
+                                    android:dropDownHeight="220dp"
+                                    android:hint="Optional (Type code or tap Stops)"
+                                    android:inputType="textCapCharacters"
+                                    android:minHeight="44dp"
+                                    android:paddingHorizontal="14dp"
+                                    android:paddingVertical="10dp"
+                                    android:popupBackground="#141422"
+                                    android:textColor="#FFFFFF"
+                                    android:textColorHint="#64748B"
+                                    android:textSize="14sp" />
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnPickRouteBoarding"
+                                    style="@style/Widget.Material3.Button.OutlinedButton"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="44dp"
+                                    android:insetTop="0dp"
+                                    android:insetBottom="0dp"
+                                    android:minHeight="44dp"
+                                    android:paddingHorizontal="12dp"
+                                    android:text="Stops"
+                                    android:textAllCaps="false"
+                                    android:textColor="#C4B5FD"
+                                    android:textSize="12sp"
+                                    app:strokeColor="#5B21B6" />
+                            </LinearLayout>
 
                             <!-- Availability Auto-Click Schedule -->
                             <RadioGroup
@@ -627,6 +801,16 @@
                                     android:layout_weight="1"
                                     android:background="@drawable/bg_dark_input" />
                             </LinearLayout>
+
+                            <com.google.android.material.switchmaterial.SwitchMaterial
+                                android:id="@+id/switchWindowReminder"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:checked="true"
+                                android:text="Pre-login alert 3 min before window (7:57 / 9:57 / 10:57 AM)"
+                                android:textColor="#E2E8F0"
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/tvTimingHint"
@@ -921,6 +1105,20 @@
                     android:textColor="#E2E8F0"
                     app:strokeColor="#4C1D95" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSavedBookings"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:text="Saved PNRs &amp; Ticket Receipts"
+                    android:textAllCaps="false"
+                    android:textColor="#A7F3D0"
+                    app:strokeColor="#065F46" />
+
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -1157,9 +1355,22 @@
                     android:id="@+id/tvLiveWebRoute"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
                     android:text="GWL -> MRA"
                     android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvLiveWebStep"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:text="Step: Ready"
+                    android:textColor="#38BDF8"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton

@@ -2,7 +2,6 @@
 <resources>
     <string name="app_name">तत्कालऑटो</string>
     <string name="tab_website">IRCTC बीटा</string>
-    <string name="tab_railconnect">रेल कनेक्ट</string>
     <string name="tab_beta_web">बीटा टूल्स</string>
     <string name="btn_book_now">बुक करें</string>
     <string name="btn_auto_scan">ऑटो-स्कैन</string>
@@ -10,8 +9,6 @@
     <string name="btn_save_from_web">वेब से सहेजें</string>
     <string name="btn_fill_now">ऑटो-फ़िल</string>
     <string name="btn_irctc_home">IRCTC</string>
-    <string name="accessibility_service_label">तत्कालऑटो रेल कनेक्ट सहायक</string>
-    <string name="accessibility_service_desc">IRCTC रेल कनेक्ट ऐप में सहेजे गए यात्री, यात्रा और भुगतान विवरण अपने आप भरता है।</string>
     <string name="form_lock_title">फ़ॉर्म लॉक पिन</string>
     <string name="unlock_forms">फ़ॉर्म अनलॉक करें</string>
 </resources>

@@ -1,20 +1,40 @@
 package com.tatkal.auto
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.DatePickerDialog
+import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.MediaStore
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -36,6 +56,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
@@ -47,10 +69,13 @@ import com.google.android.material.tabs.TabLayout
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -79,6 +104,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnNewProfile: MaterialButton
     private lateinit var btnDeleteProfile: MaterialButton
 
+    private lateinit var tvReadySummary: TextView
+    private lateinit var tvReadyPing: TextView
+    private lateinit var tvReadyDetails: TextView
+    private lateinit var btnRunReadyCheck: MaterialButton
+    private lateinit var btnBatteryOptimize: TextView
+
     private lateinit var etUsername: EditText
     private lateinit var etPassword: EditText
     private lateinit var etSecurityAnswer: EditText
@@ -90,14 +121,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etDstStation: AutoCompleteTextView
     private lateinit var etJourneyDate: EditText
     private lateinit var btnPickDate: ImageButton
+    private lateinit var btnDateToday: MaterialButton
+    private lateinit var btnDateTomorrow: MaterialButton
+    private lateinit var btnDatePlus2: MaterialButton
     private lateinit var spinnerClass: Spinner
+    private lateinit var spinnerBackupClass: Spinner
     private lateinit var spinnerQuota: Spinner
     private lateinit var etTrainNumber: EditText
     private lateinit var btnSearchTrains: ImageButton
     private lateinit var etBoardingStation: AutoCompleteTextView
+    private lateinit var btnPickRouteBoarding: MaterialButton
 
     private lateinit var rgAvailabilityMode: RadioGroup
     private lateinit var spinnerAutoRefresh: Spinner
+    private lateinit var switchWindowReminder: SwitchMaterial
     private lateinit var tvTimingHint: TextView
 
     private lateinit var passengersContainer: LinearLayout
@@ -121,6 +158,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnOpenIrctcWeb: MaterialButton
     private lateinit var btnCheckPnr: MaterialButton
     private lateinit var btnSeatAvailability: MaterialButton
+    private lateinit var btnSavedBookings: MaterialButton
 
     private lateinit var trainPickerOverlay: LinearLayout
     private lateinit var btnCloseTrainPicker: ImageButton
@@ -138,6 +176,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnCloseWebBooking: ImageButton
     private lateinit var tvLiveWebClock: TextView
     private lateinit var tvLiveWebRoute: TextView
+    private lateinit var tvLiveWebStep: TextView
     private lateinit var btnToggleAutoFill: MaterialButton
     private lateinit var btnWebMoreMenu: ImageButton
     private lateinit var webProgressBar: LinearProgressIndicator
@@ -156,7 +195,15 @@ class MainActivity : AppCompatActivity() {
     private var webGeneration = 0L
     private var isWebAutoFillPaused = false
     private var akamaiRecoveryAttempted = false
+    private var serverLoadRetryCount = 0
+    private var lastServerRetryAtMs = 0L
+    private var serverClockOffsetMs = 0L
+    private var serverClockSynced = false
+    private var irctcPingMs: Long? = null
+    private var lastClockSyncAttemptAtMs = 0L
+    private var lastCaptchaAlertAtMs = 0L
     private var scheduledTriggerKeyFired: String = ""
+    private var preLoginReminderKeyFired: String = ""
 
     private val profileIds = mutableListOf<String>()
     private val clockHandler = Handler(Looper.getMainLooper())
@@ -165,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         private const val APP_PREFS_NAME = "tatkal_auto_app_prefs"
         private const val KEY_TARGET_URL = "target_url"
         private const val KEY_AUTOFILL_ENABLED = "autofill_enabled"
+        private const val KEY_SAVED_PNRS = "saved_pnrs_json"
         private const val LEGACY_NGET_URL = "https://www.irctc.co.in/nget/train-search"
         private const val DEFAULT_URL = "https://www.irctc.co.in/eticket/train-search"
         private const val STATION_SEARCH_API = "https://lokox.devh.in/api/v1/search/station?q="
@@ -198,6 +246,18 @@ class MainActivity : AppCompatActivity() {
         )
 
         private val CLASS_CODES = listOf("2S", "SL", "3E", "3A", "2A", "1A", "CC", "EC", "EA")
+        private val BACKUP_CLASS_PAIRS = listOf(
+            "None (No Fallback)" to "",
+            "2S - Second Sitting" to "2S",
+            "SL - Sleeper" to "SL",
+            "3E - AC 3 Economy" to "3E",
+            "3A - AC 3 Tier" to "3A",
+            "2A - AC 2 Tier" to "2A",
+            "1A - First AC" to "1A",
+            "CC - Chair Car" to "CC",
+            "EC - Exec. Chair Car" to "EC",
+            "EA - Anubhuti" to "EA"
+        )
         private val QUOTA_PAIRS = listOf(
             "General" to "GN",
             "Tatkal" to "TQ",
@@ -262,6 +322,14 @@ class MainActivity : AppCompatActivity() {
         val classes: List<TrainClassFare>
     )
 
+    private data class RouteStopOption(
+        val code: String,
+        val name: String,
+        val arr: String,
+        val dep: String,
+        val day: String
+    )
+
     private val clockRunnable = object : Runnable {
         override fun run() {
             updateIstClocksAndSchedule()
@@ -294,11 +362,21 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
 
         reloadProfilesAndFormUi()
+        syncServerClockOffset(force = true)
     }
 
     override fun onResume() {
         super.onResume()
         clockHandler.post(clockRunnable)
+        updateKeepScreenOn(webBookingOverlay.visibility == View.VISIBLE)
+    }
+
+    private fun updateKeepScreenOn(keepAwake: Boolean) {
+        if (keepAwake) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     override fun onPause() {
@@ -332,6 +410,12 @@ class MainActivity : AppCompatActivity() {
         btnNewProfile = findViewById(R.id.btnNewProfile)
         btnDeleteProfile = findViewById(R.id.btnDeleteProfile)
 
+        tvReadySummary = findViewById(R.id.tvReadySummary)
+        tvReadyPing = findViewById(R.id.tvReadyPing)
+        tvReadyDetails = findViewById(R.id.tvReadyDetails)
+        btnRunReadyCheck = findViewById(R.id.btnRunReadyCheck)
+        btnBatteryOptimize = findViewById(R.id.btnBatteryOptimize)
+
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
         etSecurityAnswer = findViewById(R.id.etSecurityAnswer)
@@ -343,14 +427,20 @@ class MainActivity : AppCompatActivity() {
         etDstStation = findViewById(R.id.etDstStation)
         etJourneyDate = findViewById(R.id.etJourneyDate)
         btnPickDate = findViewById(R.id.btnPickDate)
+        btnDateToday = findViewById(R.id.btnDateToday)
+        btnDateTomorrow = findViewById(R.id.btnDateTomorrow)
+        btnDatePlus2 = findViewById(R.id.btnDatePlus2)
         spinnerClass = findViewById(R.id.spinnerClass)
+        spinnerBackupClass = findViewById(R.id.spinnerBackupClass)
         spinnerQuota = findViewById(R.id.spinnerQuota)
         etTrainNumber = findViewById(R.id.etTrainNumber)
         btnSearchTrains = findViewById(R.id.btnSearchTrains)
         etBoardingStation = findViewById(R.id.etBoardingStation)
+        btnPickRouteBoarding = findViewById(R.id.btnPickRouteBoarding)
 
         rgAvailabilityMode = findViewById(R.id.rgAvailabilityMode)
         spinnerAutoRefresh = findViewById(R.id.spinnerAutoRefresh)
+        switchWindowReminder = findViewById(R.id.switchWindowReminder)
         tvTimingHint = findViewById(R.id.tvTimingHint)
 
         passengersContainer = findViewById(R.id.passengersContainer)
@@ -374,6 +464,7 @@ class MainActivity : AppCompatActivity() {
         btnOpenIrctcWeb = findViewById(R.id.btnOpenIrctcWeb)
         btnCheckPnr = findViewById(R.id.btnCheckPnr)
         btnSeatAvailability = findViewById(R.id.btnSeatAvailability)
+        btnSavedBookings = findViewById(R.id.btnSavedBookings)
 
         trainPickerOverlay = findViewById(R.id.trainPickerOverlay)
         btnCloseTrainPicker = findViewById(R.id.btnCloseTrainPicker)
@@ -391,6 +482,7 @@ class MainActivity : AppCompatActivity() {
         btnCloseWebBooking = findViewById(R.id.btnCloseWebBooking)
         tvLiveWebClock = findViewById(R.id.tvLiveWebClock)
         tvLiveWebRoute = findViewById(R.id.tvLiveWebRoute)
+        tvLiveWebStep = findViewById(R.id.tvLiveWebStep)
         btnToggleAutoFill = findViewById(R.id.btnToggleAutoFill)
         btnWebMoreMenu = findViewById(R.id.btnWebMoreMenu)
         webProgressBar = findViewById(R.id.webProgressBar)
@@ -414,6 +506,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        spinnerBackupClass.adapter = makeDarkSpinnerAdapter(BACKUP_CLASS_PAIRS.map { it.first })
         spinnerQuota.adapter = makeDarkSpinnerAdapter(QUOTA_PAIRS.map { it.first })
         spinnerAutoRefresh.adapter = makeDarkSpinnerAdapter(REFRESH_OPTIONS.map { it.first })
         spinnerUpiApp.adapter = makeDarkSpinnerAdapter(UPI_PAIRS.map { it.first })
@@ -541,14 +634,43 @@ class MainActivity : AppCompatActivity() {
 
         btnPickDate.setOnClickListener { showDatePicker() }
         etJourneyDate.setOnClickListener { showDatePicker() }
+        btnDateToday.setOnClickListener { applyQuickJourneyDate(0L) }
+        btnDateTomorrow.setOnClickListener { applyQuickJourneyDate(1L) }
+        btnDatePlus2.setOnClickListener { applyQuickJourneyDate(2L) }
 
         rgAvailabilityMode.setOnCheckedChangeListener { _, checkedId ->
             updateTimingHintForSelection(checkedId)
+            scheduleBookingWindowReminder()
+        }
+        switchWindowReminder.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) requestNotificationPermissionIfNeeded()
+            scheduleBookingWindowReminder()
+        }
+
+        btnRunReadyCheck.setOnClickListener {
+            tvReadySummary.text = "READY CHECK · Pinging IRCTC..."
+            tvReadyPing.text = "IRCTC Ping: Testing..."
+            syncServerClockOffset(force = true)
+            evaluateReadyCheck()
+        }
+
+        btnBatteryOptimize.setOnClickListener {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                })
+            }.onFailure {
+                runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }
         }
 
         btnSearchTrains.setOnClickListener {
             saveFormFromUi()
             openTrainPicker()
+        }
+
+        btnPickRouteBoarding.setOnClickListener {
+            openRouteBoardingPicker()
         }
 
         btnAddPassenger.setOnClickListener {
@@ -601,6 +723,229 @@ class MainActivity : AppCompatActivity() {
             R.id.rbModeOnLoad -> "* Availability clicks automatically as soon as IRCTC train-search loads"
             else -> "* Manual mode: Tap Availability / Search Trains yourself inside WebView"
         }
+    }
+
+    private fun applyQuickJourneyDate(daysOffset: Long) {
+        val istToday = Instant.now().plusMillis(serverClockOffsetMs).atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()
+        val target = istToday.plusDays(daysOffset)
+        etJourneyDate.setText(target.toString())
+        val label = when (daysOffset) {
+            0L -> "Today"
+            1L -> "Tomorrow (Tatkal)"
+            else -> "+$daysOffset Days"
+        }
+        Toast.makeText(this, "Journey date set to $label ($target)", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val perm = android.Manifest.permission.POST_NOTIFICATIONS
+            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(perm), 4001)
+            }
+        }
+    }
+
+    private fun syncServerClockOffset(force: Boolean = false) {
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastClockSyncAttemptAtMs < 5 * 60_000L) return
+        lastClockSyncAttemptAtMs = nowMs
+
+        thread {
+            var measuredIrctcMs: Long? = null
+            runCatching {
+                val t0 = System.currentTimeMillis()
+                val conn = (URL(DEFAULT_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    connectTimeout = 4500
+                    readTimeout = 4500
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                }
+                conn.connect()
+                val dateHdr = conn.getHeaderField("Date")
+                val t1 = System.currentTimeMillis()
+                measuredIrctcMs = (t1 - t0).coerceAtLeast(1L)
+                conn.disconnect()
+                if (!dateHdr.isNullOrBlank()) {
+                    val serverMs = ZonedDateTime.parse(dateHdr.trim(), DateTimeFormatter.RFC_1123_DATE_TIME)
+                        .toInstant()
+                        .toEpochMilli()
+                    val midpoint = (t0 + t1) / 2L
+                    val offset = serverMs - midpoint
+                    if (kotlin.math.abs(offset) <= 6L * 3600L * 1000L) {
+                        serverClockOffsetMs = offset
+                        serverClockSynced = true
+                    }
+                }
+            }
+            if (!serverClockSynced) {
+                runCatching {
+                    val t0 = System.currentTimeMillis()
+                    val conn = (URL("https://cttrainsapi.confirmtkt.com/api/v1/trains/search").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "HEAD"
+                        connectTimeout = 4500
+                        readTimeout = 4500
+                    }
+                    conn.connect()
+                    val dateHdr = conn.getHeaderField("Date")
+                    val t1 = System.currentTimeMillis()
+                    if (measuredIrctcMs == null) measuredIrctcMs = (t1 - t0).coerceAtLeast(1L)
+                    conn.disconnect()
+                    if (!dateHdr.isNullOrBlank()) {
+                        val serverMs = ZonedDateTime.parse(dateHdr.trim(), DateTimeFormatter.RFC_1123_DATE_TIME)
+                            .toInstant()
+                            .toEpochMilli()
+                        val offset = serverMs - (t0 + t1) / 2L
+                        if (kotlin.math.abs(offset) <= 6L * 3600L * 1000L) {
+                            serverClockOffsetMs = offset
+                            serverClockSynced = true
+                        }
+                    }
+                }
+            }
+            irctcPingMs = measuredIrctcMs
+            runOnUiThread {
+                evaluateReadyCheck()
+            }
+        }
+    }
+
+    private fun evaluateReadyCheck() {
+        if (!::tvReadySummary.isInitialized || isFinishing || isDestroyed) return
+        val issues = mutableListOf<String>()
+        val passed = mutableListOf<String>()
+
+        if (serverClockSynced) passed.add("Clock Sync") else issues.add("Clock Local")
+        val manualLogin = cbLoginManually.isChecked
+        val hasCreds = manualLogin || (etUsername.text.toString().isNotBlank() && etPassword.text.toString().isNotEmpty())
+        if (hasCreds) passed.add("Login") else issues.add("IRCTC User/Pass")
+
+        val srcOk = formProfileManager.extractStationCode(etSrcStation.text.toString()).matches(Regex("^[A-Z0-9]{2,5}$"))
+        val dstOk = formProfileManager.extractStationCode(etDstStation.text.toString()).matches(Regex("^[A-Z0-9]{2,5}$"))
+        val trainOk = etTrainNumber.text.toString().trim().matches(Regex("^\\d{4,5}$"))
+        val dateOk = etJourneyDate.text.toString().trim().matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))
+        if (srcOk && dstOk && trainOk && dateOk) passed.add("Route/Train") else issues.add("Route/Train/Date")
+
+        var validPax = 0
+        for (i in 0 until passengersContainer.childCount) {
+            val row = passengersContainer.getChildAt(i)
+            val pName = row.findViewById<EditText>(R.id.etPsgnName).text.toString().trim()
+            val pAge = row.findViewById<EditText>(R.id.etPsgnAge).text.toString().trim().toIntOrNull() ?: 0
+            if (pName.isNotEmpty() && pAge in 1..125) validPax++
+        }
+        if (validPax > 0) passed.add("${validPax} Pax") else issues.add("Add Passenger")
+
+        val payCode = UPI_PAIRS.getOrNull(spinnerUpiApp.selectedItemPosition)?.second ?: "BHIM_UPI"
+        val isWallet = payCode == "IRCTC_EWALLET"
+        val vpa = etUpiVpa.text.toString().trim()
+        if (isWallet || payCode != "BHIM_UPI" || vpa.contains("@")) passed.add(if (isWallet) "eWallet" else "UPI") else issues.add("UPI VPA")
+
+        val pingVal = irctcPingMs
+        val pingStr = when {
+            pingVal == null -> "Checking..."
+            pingVal < 400L -> "${pingVal}ms (Fast)"
+            pingVal < 1100L -> "${pingVal}ms (Moderate)"
+            else -> "${pingVal}ms (Slow Network)"
+        }
+        val syncLabel = if (serverClockSynced) "Synced" else "Local"
+        tvReadyPing.text = "IRCTC Ping: $pingStr · Clock: $syncLabel"
+
+        if (issues.isEmpty()) {
+            tvReadySummary.text = "READY CHECK · All ${passed.size} Checks Passed ✓"
+            tvReadySummary.setTextColor(Color.parseColor("#22C55E"))
+        } else {
+            tvReadySummary.text = "READY CHECK · ${issues.size} Pending (${issues.joinToString(", ")})"
+            tvReadySummary.setTextColor(Color.parseColor("#FACC15"))
+        }
+        tvReadyDetails.text = buildString {
+            passed.forEach { append("✓ $it   ") }
+            if (issues.isNotEmpty()) {
+                append("\nFix: ${issues.joinToString(" · ")}")
+            }
+        }.trim()
+
+        val pm = getSystemService(POWER_SERVICE) as? PowerManager
+        val unrestricted = pm?.isIgnoringBatteryOptimizations(packageName) ?: true
+        btnBatteryOptimize.visibility = if (unrestricted) View.GONE else View.VISIBLE
+    }
+
+    private fun scheduleBookingWindowReminder() {
+        val alarmManager = getSystemService(ALARM_SERVICE) as? AlarmManager ?: return
+        val active = formProfileManager.getActiveProfile()
+        val availMode = active.optString("availabilityMode", "AT_10AM")
+        val enabled = if (::switchWindowReminder.isInitialized) {
+            switchWindowReminder.isChecked
+        } else {
+            active.optBoolean("windowReminder", true)
+        }
+
+        val reminderIntent = Intent(this, TatkalReminderReceiver::class.java)
+        val existingPending = PendingIntent.getBroadcast(
+            this,
+            TatkalReminderReceiver.NOTIFICATION_ID,
+            reminderIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val windowSpec = when (availMode) {
+            "AT_8AM" -> Triple(LocalTime.of(7, 57), "General (8:00 AM)", "General window opens in 3 min! Open TatkalAuto & log in now.")
+            "AT_10AM" -> Triple(LocalTime.of(9, 57), "AC Tatkal (10:00 AM)", "AC Tatkal opens in 3 min! Open TatkalAuto & solve login captcha early.")
+            "AT_11AM" -> Triple(LocalTime.of(10, 57), "SL Tatkal (11:00 AM)", "Sleeper Tatkal opens in 3 min! Open TatkalAuto & solve login captcha early.")
+            else -> null
+        }
+
+        if (!enabled || windowSpec == null) {
+            if (existingPending != null) alarmManager.cancel(existingPending)
+            return
+        }
+
+        val istZone = ZoneId.of("Asia/Kolkata")
+        val syncedNow = Instant.now().plusMillis(serverClockOffsetMs).atZone(istZone)
+        val todayTrigger = ZonedDateTime.of(syncedNow.toLocalDate(), windowSpec.first, istZone)
+        val nextTrigger = if (syncedNow.isBefore(todayTrigger)) todayTrigger else todayTrigger.plusDays(1)
+        val triggerEpochMs = nextTrigger.toInstant().toEpochMilli() - serverClockOffsetMs
+
+        reminderIntent.putExtra(TatkalReminderReceiver.EXTRA_TITLE, "${windowSpec.second} in 3 min")
+        reminderIntent.putExtra(TatkalReminderReceiver.EXTRA_BODY, windowSpec.third)
+
+        val pending = PendingIntent.getBroadcast(
+            this,
+            TatkalReminderReceiver.NOTIFICATION_ID,
+            reminderIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pending)
+        }
+    }
+
+    private fun triggerCaptchaAlert(stage: String, customToast: String? = null) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastCaptchaAlertAtMs < 3500L) return
+        lastCaptchaAlertAtMs = nowMs
+
+        val pattern = longArrayOf(0L, 180L, 90L, 220L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                val vib = getSystemService(VIBRATOR_SERVICE) as? Vibrator
+                vib?.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            }
+        }
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
+            clockHandler.postDelayed({ runCatching { tone.release() } }, 450L)
+        }
+        Toast.makeText(
+            this,
+            customToast ?: "Captcha ready ($stage) — enter & submit!",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun showDatePicker() {
@@ -670,6 +1015,10 @@ class MainActivity : AppCompatActivity() {
         val clsIdx = CLASS_CODES.indexOf(p.optString("travelClass", "3A")).coerceAtLeast(0)
         spinnerClass.setSelection(clsIdx, false)
 
+        val backupCls = p.optString("backupClass", "")
+        val backupIdx = BACKUP_CLASS_PAIRS.indexOfFirst { it.second == backupCls }.coerceAtLeast(0)
+        spinnerBackupClass.setSelection(backupIdx, false)
+
         val quotaCode = p.optString("quota", "TQ")
         val quotaIdx = QUOTA_PAIRS.indexOfFirst { it.second == quotaCode }.coerceAtLeast(1)
         spinnerQuota.setSelection(quotaIdx, false)
@@ -688,6 +1037,8 @@ class MainActivity : AppCompatActivity() {
         val refreshVal = p.optString("autoRefreshSecond", "59:57")
         val refreshIdx = REFRESH_OPTIONS.indexOfFirst { it.second == refreshVal }.coerceAtLeast(2)
         spinnerAutoRefresh.setSelection(refreshIdx, false)
+        switchWindowReminder.isChecked = p.optBoolean("windowReminder", true)
+        scheduleBookingWindowReminder()
 
         cbAutoUpgrade.isChecked = p.optBoolean("autoUpgrade", true)
         cbBookOnlyConfirm.isChecked = p.optBoolean("bookOnlyConfirm", true)
@@ -723,6 +1074,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshFormLockVisibility()
+        evaluateReadyCheck()
     }
 
     private fun selectedPreference(spinner: Spinner): String {
@@ -841,6 +1193,7 @@ class MainActivity : AppCompatActivity() {
         val dst = etDstStation.text.toString().trim()
         val quotaCode = QUOTA_PAIRS.getOrNull(spinnerQuota.selectedItemPosition)?.second ?: "TQ"
         val classCode = CLASS_CODES.getOrNull(spinnerClass.selectedItemPosition) ?: "3A"
+        val backupClassCode = BACKUP_CLASS_PAIRS.getOrNull(spinnerBackupClass.selectedItemPosition)?.second ?: ""
 
         var formName = etFormName.text.toString().trim()
         if (formName.isEmpty() && src.isNotEmpty() && dst.isNotEmpty()) {
@@ -913,9 +1266,11 @@ class MainActivity : AppCompatActivity() {
             put("trainNumber", etTrainNumber.text.toString().trim())
             put("boardingStation", etBoardingStation.text.toString().trim())
             put("travelClass", classCode)
+            put("backupClass", backupClassCode)
             put("quota", quotaCode)
             put("availabilityMode", availabilityMode)
             put("autoRefreshSecond", refreshSecond)
+            put("windowReminder", switchWindowReminder.isChecked)
             put("autoUpgrade", cbAutoUpgrade.isChecked)
             put("bookOnlyConfirm", cbBookOnlyConfirm.isChecked)
             put("paymentMode", paymentMode)
@@ -926,6 +1281,7 @@ class MainActivity : AppCompatActivity() {
             put("passengers", paxArray)
             put("children", childArray)
         }
+        scheduleBookingWindowReminder()
 
         var targetUrl = etTargetUrl.text.toString().trim().ifEmpty { DEFAULT_URL }
         if (!targetUrl.contains("/eticket", ignoreCase = true)) {
@@ -941,6 +1297,7 @@ class MainActivity : AppCompatActivity() {
 
         formProfileManager.upsertProfile(active)
         updateProfileSpinnerLabelOnly(active.optString("id"), formName)
+        evaluateReadyCheck()
         return true
     }
 
@@ -992,6 +1349,7 @@ class MainActivity : AppCompatActivity() {
             }, 950L)
         }
         btnSeatAvailability.setOnClickListener { openTrainPicker() }
+        btnSavedBookings.setOnClickListener { showSavedBookingsDialog() }
     }
 
     private fun attachOnlineStationAutocomplete(field: AutoCompleteTextView) {
@@ -1185,6 +1543,132 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Train $entered selected.", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun openRouteBoardingPicker() {
+        val trainNo = etTrainNumber.text.toString().trim()
+        if (!trainNo.matches(Regex("^\\d{4,5}$"))) {
+            Toast.makeText(this, "Enter 4 or 5 digit Train No first (or search via 🔍).", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val srcCode = formProfileManager.extractStationCode(etSrcStation.text.toString())
+        val dstCode = formProfileManager.extractStationCode(etDstStation.text.toString())
+        Toast.makeText(this, "Fetching stops for Train $trainNo...", Toast.LENGTH_SHORT).show()
+
+        thread {
+            val allStops = fetchConfirmTktSchedule(trainNo).ifEmpty { fetchErailTrainRoute(trainNo) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (allStops.isEmpty()) {
+                    Toast.makeText(this, "Route stops unavailable online for $trainNo — type station manually.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val fromIdx = if (srcCode.isNotBlank()) allStops.indexOfFirst { it.code.equals(srcCode, true) } else -1
+                val toIdx = if (dstCode.isNotBlank()) allStops.indexOfFirst { it.code.equals(dstCode, true) } else -1
+                val validStops = when {
+                    fromIdx >= 0 && toIdx > fromIdx -> allStops.subList(fromIdx, toIdx)
+                    fromIdx >= 0 -> allStops.subList(fromIdx, allStops.size)
+                    else -> allStops
+                }
+                val labels = mutableListOf("Same as From ($srcCode — Default)")
+                validStops.forEach { st ->
+                    val timeTxt = listOfNotNull(
+                        st.arr.takeIf { it.isNotBlank() && it != "--" }?.let { "Arr $it" },
+                        st.dep.takeIf { it.isNotBlank() && it != "--" }?.let { "Dep $it" }
+                    ).joinToString(" · ")
+                    val meta = listOfNotNull(timeTxt.ifBlank { null }, st.day.takeIf { it.isNotBlank() }?.let { "Day $it" }).joinToString(" · ")
+                    labels.add("${st.name} - ${st.code}${if (meta.isNotBlank()) "\n$meta" else ""}")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Boarding Stop · Train $trainNo")
+                    .setItems(labels.toTypedArray()) { _, which ->
+                        suppressStationAutocomplete = true
+                        if (which == 0) {
+                            etBoardingStation.setText("", false)
+                            Toast.makeText(this, "Boarding reset to From Station ($srcCode)", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val chosen = validStops[which - 1]
+                            etBoardingStation.setText("${chosen.name} - ${chosen.code}", false)
+                            Toast.makeText(this, "Boarding set: ${chosen.name} (${chosen.code})", Toast.LENGTH_SHORT).show()
+                        }
+                        suppressStationAutocomplete = false
+                        saveFormFromUi()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun fetchConfirmTktSchedule(trainNo: String): List<RouteStopOption> {
+        return runCatching {
+            val conn = (URL("https://cttrainsapi.confirmtkt.com/api/v1/trains/schedule?trainNumber=$trainNo").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val root = JSONObject(body)
+            val data = root.optJSONObject("data")
+            val arr = data?.optJSONArray("schedule")
+                ?: data?.optJSONArray("route")
+                ?: root.optJSONArray("schedule")
+                ?: root.optJSONArray("route")
+                ?: return emptyList()
+            val result = mutableListOf<RouteStopOption>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val code = obj.optString("stationCode").ifBlank { obj.optString("stnCode") }.trim().uppercase()
+                val name = obj.optString("stationName").ifBlank { obj.optString("stnName") }.trim().uppercase()
+                if (!code.matches(Regex("^[A-Z0-9]{2,5}$")) || name.isBlank()) continue
+                val arrTime = obj.optString("arrivalTime").ifBlank { obj.optString("arrTime") }.trim()
+                val depTime = obj.optString("departureTime").ifBlank { obj.optString("depTime") }.trim()
+                val day = obj.optString("dayCount").ifBlank { obj.optString("dayCnt") }.ifBlank { obj.optString("day") }.trim()
+                result.add(RouteStopOption(code, name, arrTime, depTime, day))
+            }
+            result
+        }.getOrDefault(emptyList())
+    }
+
+    private fun fetchErailTrainRoute(trainNo: String): List<RouteStopOption> {
+        return runCatching {
+            val conn = (URL("https://erail.in/data.aspx?Action=TRAINROUTE&Data1=$trainNo&Data2=0").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val result = mutableListOf<RouteStopOption>()
+            for (rec in body.split("^")) {
+                val parts = rec.split("~")
+                if (parts.size < 6) continue
+                val codeIdx = (0 until minOf(4, parts.size)).firstOrNull { idx ->
+                    parts[idx].trim().uppercase().matches(Regex("^[A-Z]{2,5}$"))
+                } ?: continue
+                val code = parts[codeIdx].trim().uppercase()
+                val name = parts.getOrNull(codeIdx + 1)?.trim()?.uppercase().orEmpty()
+                if (name.isBlank() || name.matches(Regex("^\\d+$"))) continue
+                val arr = parts.firstOrNull { it.trim().matches(Regex("^\\d{1,2}[:.]\\d{2}$")) }?.trim()?.replace(".", ":") ?: "--"
+                val times = parts.map { it.trim() }.filter { it.matches(Regex("^\\d{1,2}[:.]\\d{2}$")) || it.equals("First", true) || it.equals("Last", true) }
+                val dep = times.getOrNull(1)?.replace(".", ":") ?: arr
+                val day = parts.getOrNull(codeIdx + 5)?.trim()?.takeIf { it.matches(Regex("^[1-9]$")) }.orEmpty()
+                result.add(RouteStopOption(code, name, arr, dep, day))
+            }
+            result.distinctBy { it.code }
+        }.getOrDefault(emptyList())
     }
 
     private fun openTrainPicker() {
@@ -1628,14 +2112,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openLiveBookingWebView(autoRunCaptureHint: Boolean, overrideUrl: String? = null, freshBooking: Boolean = false) {
+        syncServerClockOffset(force = false)
         val profile = formProfileManager.getActiveProfile()
         val srcCode = formProfileManager.extractStationCode(profile.optString("srcStation"))
         val dstCode = formProfileManager.extractStationCode(profile.optString("dstStation"))
         tvLiveWebRoute.text = if (srcCode.isNotBlank() && dstCode.isNotBlank()) "$srcCode -> $dstCode" else "IRCTC BETA"
 
         isWebAutoFillPaused = !appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)
+        tvLiveWebStep.text = if (isWebAutoFillPaused) "Step: Manual Mode" else "Step: Loading IRCTC..."
         updateWebAutoFillToggleUi()
         webBookingOverlay.visibility = View.VISIBLE
+        updateKeepScreenOn(true)
 
         val storedUrl = appPrefs.getString(KEY_TARGET_URL, DEFAULT_URL) ?: DEFAULT_URL
         val safeUrl = (overrideUrl ?: storedUrl).let {
@@ -1643,6 +2130,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (freshBooking || webView.url.isNullOrBlank() || overrideUrl != null) {
             akamaiRecoveryAttempted = false
+            serverLoadRetryCount = 0
             webGeneration++
             loadWebViewUrl(safeUrl)
         } else if (!isWebAutoFillPaused) {
@@ -1660,7 +2148,44 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun scheduleServerLoadRetry(targetUrl: String, reason: String) {
+        if (!webBookingOverlay.isShown || isFinishing || isDestroyed) return
+        val uri = android.net.Uri.parse(targetUrl)
+        val host = uri.host?.lowercase().orEmpty()
+        val path = uri.path?.lowercase().orEmpty()
+        if (!host.endsWith("irctc.co.in") || path.contains("payment")) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastServerRetryAtMs < 1800L) return
+        if (serverLoadRetryCount >= 5) {
+            Toast.makeText(
+                this,
+                "IRCTC server busy — tap ⋮ Reload to retry.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+
+        serverLoadRetryCount++
+        lastServerRetryAtMs = now
+        val delayMs = 1800L + (serverLoadRetryCount - 1) * 500L
+        tvLiveWebStep.text = "Step: Server Retry ($serverLoadRetryCount/5)..."
+        Toast.makeText(
+            this,
+            "$reason — retrying ($serverLoadRetryCount/5)...",
+            Toast.LENGTH_SHORT
+        ).show()
+
+        val capturedGen = webGeneration
+        clockHandler.postDelayed({
+            if (capturedGen == webGeneration && webBookingOverlay.isShown && !isFinishing && !isDestroyed) {
+                loadWebViewUrl(targetUrl)
+            }
+        }, delayMs)
+    }
+
     private fun resetWebSessionAndReload(targetUrl: String) {
+        tvLiveWebStep.text = "Step: Resetting Session..."
         val cookieManager = android.webkit.CookieManager.getInstance()
         android.webkit.WebStorage.getInstance().deleteAllData()
         cookieManager.removeAllCookies {
@@ -1740,6 +2265,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+
         webView.addJavascriptInterface(
             WebAppBridge(
                 context = this,
@@ -1747,6 +2274,16 @@ class MainActivity : AppCompatActivity() {
                 formProfileManager = formProfileManager,
                 onFormCapturedCallback = { _, _ ->
                     reloadProfilesAndFormUi()
+                },
+                onStepCallback = { stepText ->
+                    tvLiveWebStep.text = "Step: $stepText"
+                },
+                onCaptchaCallback = { stage ->
+                    tvLiveWebStep.text = "Step: Captcha ($stage)"
+                    triggerCaptchaAlert(stage)
+                },
+                onBookingConfirmedCallback = { data ->
+                    handleBookingConfirmed(data)
                 }
             ),
             "AndroidBridge"
@@ -1773,20 +2310,29 @@ class MainActivity : AppCompatActivity() {
                 if (scheme == "http" || scheme == "https") {
                     return false
                 }
+                var parsedIntent: Intent? = null
                 return try {
-                    val intent = if (scheme == "intent") {
+                    parsedIntent = if (scheme == "intent") {
                         Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
                     } else {
                         Intent(Intent.ACTION_VIEW, uri)
                     }
-                    startActivity(intent)
+                    tvLiveWebStep.text = "Step: Completing UPI Payment..."
+                    startActivity(parsedIntent)
                     true
                 } catch (_: Exception) {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "No app found to handle $scheme payment link.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    val fallbackUrl = parsedIntent?.getStringExtra("browser_fallback_url")
+                    if (!fallbackUrl.isNullOrBlank() &&
+                        (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://"))
+                    ) {
+                        loadWebViewUrl(fallbackUrl)
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "No app found to handle $scheme payment link.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                     true
                 }
             }
@@ -1797,7 +2343,10 @@ class MainActivity : AppCompatActivity() {
                 errorResponse: android.webkit.WebResourceResponse?
             ) {
                 super.onReceivedHttpError(view, request, errorResponse)
-                if (request?.isForMainFrame == true && errorResponse?.statusCode == 403) {
+                if (request?.isForMainFrame != true) return
+                val statusCode = errorResponse?.statusCode ?: return
+                val failUrl = request.url?.toString() ?: DEFAULT_URL
+                if (statusCode == 403) {
                     clockHandler.post {
                         if (!akamaiRecoveryAttempted) {
                             akamaiRecoveryAttempted = true
@@ -1806,9 +2355,35 @@ class MainActivity : AppCompatActivity() {
                                 "Access Denied detected — resetting session...",
                                 Toast.LENGTH_SHORT
                             ).show()
-                            resetWebSessionAndReload(request.url?.toString() ?: DEFAULT_URL)
+                            resetWebSessionAndReload(failUrl)
                         }
                     }
+                } else if (statusCode in setOf(429, 500, 502, 503, 504)) {
+                    clockHandler.post {
+                        scheduleServerLoadRetry(failUrl, "IRCTC server load ($statusCode)")
+                    }
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame != true) return
+                val code = error?.errorCode ?: return
+                val retryable = code in setOf(
+                    ERROR_TIMEOUT,
+                    ERROR_CONNECT,
+                    ERROR_IO,
+                    ERROR_HOST_LOOKUP,
+                    ERROR_FAILED_SSL_HANDSHAKE
+                )
+                if (!retryable) return
+                val failUrl = request.url?.toString() ?: DEFAULT_URL
+                clockHandler.post {
+                    scheduleServerLoadRetry(failUrl, "Connection timeout")
                 }
             }
 
@@ -1836,6 +2411,17 @@ class MainActivity : AppCompatActivity() {
                         }
                         return@evaluateJavascript
                     }
+                    if (text.contains("502 bad gateway") ||
+                        text.contains("503 service") ||
+                        text.contains("504 gateway") ||
+                        text.contains("service temporarily unavailable") ||
+                        text.contains("err_timed_out") ||
+                        text.contains("err_connection_timed_out")
+                    ) {
+                        scheduleServerLoadRetry(url ?: DEFAULT_URL, "IRCTC server load")
+                        return@evaluateJavascript
+                    }
+                    serverLoadRetryCount = 0
                     if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                         scheduleAutoFill(750L)
                         scheduleAutoFill(1850L)
@@ -1868,9 +2454,11 @@ class MainActivity : AppCompatActivity() {
                 null
             )
             if (isWebAutoFillPaused) {
+                tvLiveWebStep.text = "Step: Manual Mode"
                 webView.evaluateJavascript("if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
                 Toast.makeText(this, "Manual Mode: Touch & fill any field freely", Toast.LENGTH_SHORT).show()
             } else {
+                tvLiveWebStep.text = "Step: Resuming Auto-Fill..."
                 Toast.makeText(this, "Auto-Fill Active", Toast.LENGTH_SHORT).show()
                 injectAndRunAutoFill()
             }
@@ -1884,6 +2472,7 @@ class MainActivity : AppCompatActivity() {
             popup.menu.add(0, 4, 3, getString(R.string.btn_view_selectors))
             popup.menu.add(0, 5, 4, "Reload IRCTC BETA")
             popup.menu.add(0, 6, 5, "Reset Cookies & Reload")
+            popup.menu.add(0, 7, 6, "Save Receipt Screenshot")
             popup.setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     1 -> executeFormCapture()
@@ -1897,11 +2486,29 @@ class MainActivity : AppCompatActivity() {
                     4 -> showViewSelectorsDialog()
                     5 -> {
                         akamaiRecoveryAttempted = false
+                        serverLoadRetryCount = 0
                         loadWebViewUrl(DEFAULT_URL)
                     }
                     6 -> {
                         akamaiRecoveryAttempted = true
+                        serverLoadRetryCount = 0
                         resetWebSessionAndReload(webView.url ?: DEFAULT_URL)
+                    }
+                    7 -> {
+                        val bmp = captureWebViewReceiptBitmap()
+                        if (bmp != null) {
+                            thread {
+                                val fileName = "Tatkal_Receipt_${System.currentTimeMillis()}.png"
+                                val savedPath = saveReceiptBitmapToStorage(bmp, fileName)
+                                runOnUiThread {
+                                    Toast.makeText(
+                                        this,
+                                        if (savedPath != null) "Receipt saved to Pictures/TatkalAuto!" else "Could not save receipt.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
                     }
                 }
                 true
@@ -1912,7 +2519,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateIstClocksAndSchedule() {
         val istZone = ZoneId.of("Asia/Kolkata")
-        val now = ZonedDateTime.now(istZone)
+        val now = Instant.now().plusMillis(serverClockOffsetMs).atZone(istZone)
 
         val acTarget = nextTargetTime(now, LocalTime.of(10, 0), istZone)
         val slTarget = nextTargetTime(now, LocalTime.of(11, 0), istZone)
@@ -1922,15 +2529,38 @@ class MainActivity : AppCompatActivity() {
         val slRem = Duration.between(now, slTarget)
         val genRem = Duration.between(now, genTarget)
 
+        val syncTag = if (serverClockSynced) "Synced" else "Local"
         tvTatkalCountdown.text = buildString {
-            append("IST Clock:   %02d:%02d:%02d\n".format(now.hour, now.minute, now.second))
+            append("IST Clock ($syncTag): %02d:%02d:%02d\n".format(now.hour, now.minute, now.second))
             append("General (08:00):    %02dh %02dm %02ds\n".format(genRem.toHours(), genRem.toMinutesPart(), genRem.toSecondsPart()))
             append("AC Tatkal (10:00):  %02dh %02dm %02ds\n".format(acRem.toHours(), acRem.toMinutesPart(), acRem.toSecondsPart()))
             append("SL Tatkal (11:00):  %02dh %02dm %02ds".format(slRem.toHours(), slRem.toMinutesPart(), slRem.toSecondsPart()))
         }
 
+        val active = formProfileManager.getActiveProfile()
+        val availMode = active.optString("availabilityMode", "AT_10AM")
+        val targetHourMinus1 = when (availMode) {
+            "AT_8AM" -> 7
+            "AT_10AM" -> 9
+            "AT_11AM" -> 10
+            else -> -1
+        }
+        val reminderEnabled = active.optBoolean("windowReminder", true)
+        if (reminderEnabled && targetHourMinus1 >= 0 && now.hour == targetHourMinus1 && now.minute == 57 && now.second in 0..5) {
+            val remKey = "${now.toLocalDate()}-$availMode-57"
+            if (preLoginReminderKeyFired != remKey) {
+                preLoginReminderKeyFired = remKey
+                val label = when (availMode) {
+                    "AT_8AM" -> "General 8:00 AM"
+                    "AT_11AM" -> "SL Tatkal 11:00 AM"
+                    else -> "AC Tatkal 10:00 AM"
+                }
+                Toast.makeText(this, "$label in 3 min! Log in & stay on search page.", Toast.LENGTH_LONG).show()
+                triggerCaptchaAlert("Pre-Login", "$label in 3 min — log in now!")
+            }
+        }
+
         if (webBookingOverlay.visibility == View.VISIBLE) {
-            val active = formProfileManager.getActiveProfile()
             val quota = active.optString("quota", "TQ")
             val modeLabel = when (quota) {
                 "GN" -> "General"
@@ -1938,17 +2568,10 @@ class MainActivity : AppCompatActivity() {
                 else -> "Tatkal"
             }
             val timeStr = now.format(DateTimeFormatter.ofPattern("hh:mm:ss a", Locale.US))
-            tvLiveWebClock.text = "$timeStr ($modeLabel)"
+            tvLiveWebClock.text = if (serverClockSynced) "$timeStr ($modeLabel · Sync)" else "$timeStr ($modeLabel)"
 
-            val availMode = active.optString("availabilityMode", "AT_10AM")
             val refreshSetting = active.optString("autoRefreshSecond", "59:57")
             if (refreshSetting != "OFF" && refreshSetting.contains(":")) {
-                val targetHourMinus1 = when (availMode) {
-                    "AT_8AM" -> 7
-                    "AT_10AM" -> 9
-                    "AT_11AM" -> 10
-                    else -> -1
-                }
                 val parts = refreshSetting.split(":")
                 val triggerMin = parts.getOrNull(0)?.toIntOrNull() ?: 59
                 val triggerSec = parts.getOrNull(1)?.toIntOrNull() ?: 57
@@ -1962,6 +2585,7 @@ class MainActivity : AppCompatActivity() {
                     scheduledTriggerKeyFired != triggerKey
                 ) {
                     scheduledTriggerKeyFired = triggerKey
+                    tvLiveWebStep.text = "Step: Auto Trigger ($refreshSetting)"
                     Toast.makeText(this, "Tatkal Window Triggered ($refreshSetting)!", Toast.LENGTH_SHORT).show()
                     triggerWebViewAvailabilityClick()
                 }
@@ -1970,7 +2594,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun nextTargetTime(now: ZonedDateTime, time: LocalTime, zone: ZoneId): ZonedDateTime {
-        val today = ZonedDateTime.of(LocalDate.now(zone), time, zone)
+        val today = ZonedDateTime.of(now.toLocalDate(), time, zone)
         return if (now.isBefore(today)) today else today.plusDays(1)
     }
 
@@ -2026,6 +2650,7 @@ class MainActivity : AppCompatActivity() {
         webGeneration++
         webView.evaluateJavascript("window.__tatkalManualPaused = true; if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
         webBookingOverlay.visibility = View.GONE
+        updateKeepScreenOn(false)
     }
 
     private fun injectAndRunAutoFill() {
@@ -2040,9 +2665,6 @@ class MainActivity : AppCompatActivity() {
 
         val jsCall = buildString {
             append("if (window.location.origin === 'https://www.irctc.co.in') {\n")
-            if (packageName == "com.tatkal.auto.debug" && getSharedPreferences("diagnostics", MODE_PRIVATE).getBoolean("enabled", true)) {
-                append("window.__railExecution = window.__railExecution || [];\n")
-            }
             append("window.__tatkalManualPaused = ")
             append(isWebAutoFillPaused)
             append(";\n")
@@ -2182,6 +2804,117 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
+    }
+
+    private fun captureWebViewReceiptBitmap(): Bitmap? {
+        if (!::webView.isInitialized || webView.width <= 0 || webView.height <= 0) return null
+        return runCatching {
+            val bitmap = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.translate(-webView.scrollX.toFloat(), -webView.scrollY.toFloat())
+            webView.draw(canvas)
+            bitmap
+        }.getOrNull()
+    }
+
+    private fun saveReceiptBitmapToStorage(bitmap: Bitmap, fileName: String): String? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/TatkalAuto")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+                "Pictures/TatkalAuto/$fileName"
+            } else {
+                val dir = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES), "TatkalAuto")
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+                file.absolutePath
+            }
+        }.getOrNull()
+    }
+
+    private fun handleBookingConfirmed(data: JSONObject) {
+        val pnr = data.optString("pnr").trim()
+        if (!pnr.matches(Regex("^\\d{10}$"))) return
+        tvLiveWebStep.text = "Step: Booked! PNR $pnr"
+        val bmp = captureWebViewReceiptBitmap()
+        thread {
+            val receiptPath = if (bmp != null) {
+                saveReceiptBitmapToStorage(bmp, "Tatkal_PNR_${pnr}.png") ?: ""
+            } else ""
+            val existingRaw = appPrefs.getString(KEY_SAVED_PNRS, "[]") ?: "[]"
+            val existingArr = runCatching { JSONArray(existingRaw) }.getOrDefault(JSONArray())
+            val nextArr = JSONArray()
+            val entry = JSONObject(data.toString()).apply {
+                put("receiptPath", receiptPath)
+                put("savedAt", Instant.now().atZone(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("dd MMM, hh:mm a", Locale.US)))
+            }
+            nextArr.put(entry)
+            for (i in 0 until existingArr.length()) {
+                val item = existingArr.optJSONObject(i) ?: continue
+                if (item.optString("pnr") != pnr && nextArr.length() < 20) {
+                    nextArr.put(item)
+                }
+            }
+            appPrefs.edit().putString(KEY_SAVED_PNRS, nextArr.toString()).apply()
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (receiptPath.isNotBlank()) "PNR $pnr & receipt saved!" else "PNR $pnr saved!",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun showSavedBookingsDialog() {
+        val raw = appPrefs.getString(KEY_SAVED_PNRS, "[]") ?: "[]"
+        val arr = runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+        if (arr.length() == 0) {
+            AlertDialog.Builder(this)
+                .setTitle("Saved PNRs & Receipts")
+                .setMessage("No confirmed tickets captured yet.\n\nWhen a ticket confirms inside live WebView, TatkalAuto saves its PNR and receipt screenshot here automatically.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val items = mutableListOf<String>()
+        val pnrs = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val pnr = obj.optString("pnr")
+            val train = obj.optString("trainNumber")
+            val route = listOf(obj.optString("from"), obj.optString("to")).filter { it.isNotBlank() }.joinToString(" -> ")
+            val cls = obj.optString("travelClass")
+            val date = obj.optString("journeyDate")
+            val savedAt = obj.optString("savedAt")
+            val hasRcpt = obj.optString("receiptPath").isNotBlank()
+            pnrs.add(pnr)
+            items.add("PNR: $pnr  ${if (cls.isNotBlank()) "($cls)" else ""}\n${listOf(train, route, date).filter { it.isNotBlank() }.joinToString(" · ")}\nSaved: $savedAt${if (hasRcpt) " · Receipt PNG saved" else ""}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Saved PNRs (${pnrs.size})")
+            .setItems(items.toTypedArray()) { _, idx ->
+                val chosenPnr = pnrs[idx]
+                val clip = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                clip?.setPrimaryClip(ClipData.newPlainText("PNR", chosenPnr))
+                Toast.makeText(this, "Copied PNR $chosenPnr", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Clear All") { _, _ ->
+                appPrefs.edit().putString(KEY_SAVED_PNRS, "[]").apply()
+                Toast.makeText(this, "Cleared saved PNR list.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun readAssetFile(fileName: String): String {

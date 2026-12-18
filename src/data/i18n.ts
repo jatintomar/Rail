@@ -13,7 +13,6 @@ export interface LocaleBundle {
   saveFromWeb: string;
   bookNow: string;
   tabWebsite: string;
-  tabRailConnect: string;
   tabBetaWeb: string;
   tabWebView: string;
   tabForms: string;
@@ -34,7 +33,6 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     saveFromWeb: 'Save from Website',
     bookNow: 'Book Now',
     tabWebsite: 'IRCTC BETA',
-    tabRailConnect: 'RAILCONNECT',
     tabBetaWeb: 'BETA TOOLS',
     tabWebView: 'WebView',
     tabForms: 'Saved Forms',
@@ -53,7 +51,6 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     saveFromWeb: 'वेबसाइट से सहेजें',
     bookNow: 'अभी बुक करें',
     tabWebsite: 'IRCTC बीटा',
-    tabRailConnect: 'रेल कनेक्ट',
     tabBetaWeb: 'बीटा टूल्स',
     tabWebView: 'वेबव्यू',
     tabForms: 'सहेजे फ़ॉर्म',
@@ -72,7 +69,6 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     saveFromWeb: 'વેબસાઇટથી સાચવો',
     bookNow: 'હમણાં બુક કરો',
     tabWebsite: 'IRCTC બીટા',
-    tabRailConnect: 'રેલ કનેક્ટ',
     tabBetaWeb: 'બીટા ટૂલ્સ',
     tabWebView: 'વેબવ્યૂ',
     tabForms: 'સાચવેલા ફોર્મ',
@@ -91,7 +87,6 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     saveFromWeb: 'वेबसाइटवरून जतन करा',
     bookNow: 'आत्ता बुक करा',
     tabWebsite: 'IRCTC बीटा',
-    tabRailConnect: 'रेल कनेक्ट',
     tabBetaWeb: 'बीटा टूल्स',
     tabWebView: 'वेबव्ह्यू',
     tabForms: 'जतन फॉर्म',
@@ -110,7 +105,6 @@ export const LOCALE_BUNDLES: Record<AppLocale, LocaleBundle> = {
     saveFromWeb: 'ওয়েবসাইট থেকে সেভ',
     bookNow: 'বুক করুন',
     tabWebsite: 'IRCTC বিটা',
-    tabRailConnect: 'রেলকানেক্ট',
     tabBetaWeb: 'বিটা টুলস',
     tabWebView: 'ওয়েবভিউ',
     tabForms: 'সংরক্ষিত ফর্ম',

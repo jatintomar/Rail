@@ -187,7 +187,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   onToast,
 }) => {
   const [activePage, setActivePage] = useState<MockPageId>('journey');
-  const [androidTab, setAndroidTab] = useState<'website' | 'railconnect' | 'betaweb'>('website');
+  const [androidTab, setAndroidTab] = useState<'website' | 'betaweb'>('website');
   const [mutatedDom, setMutatedDom] = useState(false);
   const [passengerRowCount, setPassengerRowCount] = useState(1);
   const [childRowCount, setChildRowCount] = useState(0);
@@ -230,9 +230,6 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   const handleAutoScan = useCallback(() => {
     const root = domContainerRef.current;
     if (!root) return;
-    if (androidTab === 'railconnect') {
-      setAndroidTab('website');
-    }
 
     const result = executeSimulatorScan(root);
     setLastTrace(result.trace);
@@ -245,7 +242,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
     } else {
       onToast('No matching selectors detected on this page.');
     }
-  }, [androidTab, highlightElements, onSelectorsMerged, onToast]);
+  }, [highlightElements, onSelectorsMerged, onToast]);
 
   const handleSaveFromWebsite = useCallback(() => {
     const root = domContainerRef.current;
@@ -307,18 +304,17 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
   }, [activeProfile, highlightElements, selectors]);
 
   useEffect(() => {
-    if (androidTab === 'railconnect' || !autoFillOnLoad || activePage === 'custom') {
+    if (!autoFillOnLoad || activePage === 'custom') {
       return;
     }
     const timer = setTimeout(() => {
       handleRunAutoFill();
     }, 150);
     return () => clearTimeout(timer);
-  }, [activePage, androidTab, autoFillOnLoad, formKey, handleRunAutoFill]);
+  }, [activePage, autoFillOnLoad, formKey, handleRunAutoFill]);
 
   const handleSwitchPage = (pageId: MockPageId) => {
     setActivePage(pageId);
-    if (androidTab === 'railconnect') setAndroidTab('website');
     setPassengerRowCount(1);
     setChildRowCount(activeProfile.children?.length ? 1 : 0);
     setLastTrace([]);
@@ -561,8 +557,7 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
             </div>
           </div>
 
-          {androidTab !== 'railconnect' ? (
-            <div className="bg-[#0E0E1A] p-6">
+          <div className="bg-[#0E0E1A] p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
                 <span>
                   <span className="font-mono text-violet-300">{currentPageMeta.url}</span> ·{' '}
@@ -1158,25 +1153,6 @@ export const LiveSimulatorView: React.FC<LiveSimulatorViewProps> = ({
                 )}
               </div>
             </div>
-          ) : (
-            <div className="bg-[#0E0E1A] p-6">
-              <div className="rounded-xl border border-violet-900/60 bg-[#141422] p-5">
-                <div className="flex items-center gap-2">
-                  <Train className="h-4 w-4 text-violet-400" />
-                  <h3 className="font-display text-sm font-semibold text-white">
-                    IRCTC Rail Connect Native App Automation ({activeProfile.formName})
-                  </h3>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  Targets <span className="font-mono text-violet-300">cris.org.in.prs.ima</span> via{' '}
-                  <span className="font-mono text-slate-200">TatkalAccessibilityService.kt</span> using your active encrypted profile.
-                </p>
-                <pre className="mt-4 max-h-80 overflow-auto rounded-lg border border-violet-900/50 bg-[#080810] p-4 font-mono text-xs text-slate-200">
-                  {JSON.stringify(activeProfile, null, 2)}
-                </pre>
-              </div>
-            </div>
-          )}
         </section>
 
         {/* Scan Detection Trace & Auto-Fill Report */}

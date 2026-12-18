@@ -2,7 +2,7 @@ import selectorManagerKt from '../../android-app/app/src/main/java/com/tatkal/au
 import webAppBridgeKt from '../../android-app/app/src/main/java/com/tatkal/auto/WebAppBridge.kt?raw';
 import cryptoManagerKt from '../../android-app/app/src/main/java/com/tatkal/auto/CryptoManager.kt?raw';
 import formProfileManagerKt from '../../android-app/app/src/main/java/com/tatkal/auto/FormProfileManager.kt?raw';
-import tatkalAccessibilityServiceKt from '../../android-app/app/src/main/java/com/tatkal/auto/TatkalAccessibilityService.kt?raw';
+import tatkalReminderReceiverKt from '../../android-app/app/src/main/java/com/tatkal/auto/TatkalReminderReceiver.kt?raw';
 import mainActivityKt from '../../android-app/app/src/main/java/com/tatkal/auto/MainActivity.kt?raw';
 import activityMainXml from '../../android-app/app/src/main/res/layout/activity_main.xml?raw';
 import itemPassengerRowXml from '../../android-app/app/src/main/res/layout/item_passenger_row.xml?raw';
@@ -22,7 +22,6 @@ import icSearchXml from '../../android-app/app/src/main/res/drawable/ic_search.x
 import icCalendarXml from '../../android-app/app/src/main/res/drawable/ic_calendar.xml?raw';
 import icBackXml from '../../android-app/app/src/main/res/drawable/ic_back.xml?raw';
 import icMoreVertXml from '../../android-app/app/src/main/res/drawable/ic_more_vert.xml?raw';
-import accessibilityServiceXml from '../../android-app/app/src/main/res/xml/accessibility_service_config.xml?raw';
 import androidManifestXml from '../../android-app/app/src/main/AndroidManifest.xml?raw';
 import stringsEnXml from '../../android-app/app/src/main/res/values/strings.xml?raw';
 import stringsHiXml from '../../android-app/app/src/main/res/values-hi/strings.xml?raw';
@@ -92,12 +91,12 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     content: cryptoManagerKt,
   },
   {
-    id: 'accessibility-service',
-    fileName: 'TatkalAccessibilityService.kt',
-    relativePath: 'app/src/main/java/com/tatkal/auto/TatkalAccessibilityService.kt',
+    id: 'reminder-receiver',
+    fileName: 'TatkalReminderReceiver.kt',
+    relativePath: 'app/src/main/java/com/tatkal/auto/TatkalReminderReceiver.kt',
     language: 'kotlin',
-    summary: 'Accessibility Service automating form filling inside official IRCTC Rail Connect (cris.org.in.prs.ima).',
-    content: tatkalAccessibilityServiceKt,
+    summary: 'BroadcastReceiver posting high-priority pre-login notifications 3 minutes before booking windows.',
+    content: tatkalReminderReceiverKt,
   },
   {
     id: 'scanner-js',
@@ -128,7 +127,7 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     fileName: 'activity_main.xml',
     relativePath: 'app/src/main/res/layout/activity_main.xml',
     language: 'xml',
-    summary: 'Dark obsidian 3-tab cockpit (WEBSITE, RAILCONNECT, BETA WEB), sticky Book Now bar, Train Picker overlay, and live IST WebView overlay.',
+    summary: 'Dark obsidian 2-tab cockpit (IRCTC BETA, BETA TOOLS), sticky Book Now bar, Train Picker overlay, and live IST WebView overlay.',
     content: activityMainXml,
   },
   {
@@ -268,19 +267,11 @@ export const ANDROID_FILES: AndroidSourceFile[] = [
     content: icMoreVertXml,
   },
   {
-    id: 'accessibility-config-xml',
-    fileName: 'accessibility_service_config.xml',
-    relativePath: 'app/src/main/res/xml/accessibility_service_config.xml',
-    language: 'xml',
-    summary: 'Accessibility service configuration targeting IRCTC Rail Connect package.',
-    content: accessibilityServiceXml,
-  },
-  {
     id: 'android-manifest',
     fileName: 'AndroidManifest.xml',
     relativePath: 'app/src/main/AndroidManifest.xml',
     language: 'xml',
-    summary: 'Declares MainActivity (Dark Theme), TatkalAccessibilityService binding, and network permissions.',
+    summary: 'Declares MainActivity (Dark Theme), TatkalReminderReceiver, and network/notification permissions for IRCTC website automation.',
     content: androidManifestXml,
   },
   {
@@ -456,8 +447,10 @@ export interface BookingFormProfile {
   journeyDate: string;
   quota: string;
   travelClass: string;
+  backupClass?: string;
   availabilityMode?: AvailabilityMode;
   autoRefreshSecond?: string;
+  windowReminder?: boolean;
   autoUpgrade: boolean;
   bookOnlyConfirm: boolean;
   gstin: string;
@@ -486,8 +479,10 @@ export const DEFAULT_PROFILES: BookingFormProfile[] = [
     journeyDate: '2026-12-20',
     quota: 'TQ',
     travelClass: '3A',
+    backupClass: '2A',
     availabilityMode: 'AT_10AM',
     autoRefreshSecond: '59:57',
+    windowReminder: true,
     autoUpgrade: true,
     bookOnlyConfirm: true,
     gstin: '',
@@ -524,8 +519,10 @@ export const DEFAULT_PROFILES: BookingFormProfile[] = [
     journeyDate: '2026-12-22',
     quota: 'GN',
     travelClass: 'SL',
+    backupClass: '',
     availabilityMode: 'AT_8AM',
     autoRefreshSecond: '59:57',
+    windowReminder: true,
     autoUpgrade: false,
     bookOnlyConfirm: false,
     gstin: '27AAACR5055K1Z7',

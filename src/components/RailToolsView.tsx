@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Accessibility, Clock, ExternalLink, Search, Train } from 'lucide-react';
+import { Clock, ExternalLink, Globe, Search, Train } from 'lucide-react';
 import { BookingFormProfile } from '../data/androidFiles';
 
 interface RailToolsViewProps {
@@ -168,23 +168,22 @@ export const RailToolsView: React.FC<RailToolsViewProps> = ({
           </div>
         </section>
 
-        {/* IRCTC Rail Connect Accessibility Service Inspector */}
+        {/* IRCTC Website Booking Summary */}
         <section className="rounded-xl border border-violet-900/50 bg-[#141422] p-6">
           <div className="flex items-center gap-2">
-            <Accessibility className="h-4 w-4 text-emerald-400" />
+            <Globe className="h-4 w-4 text-emerald-400" />
             <h3 className="font-display text-base font-semibold text-white">
-              IRCTC Rail Connect Accessibility Helper
+              IRCTC Website WebView Profile
             </h3>
           </div>
           <p className="mt-1 text-xs text-slate-400">
-            Target Package: <span className="font-mono text-violet-300">cris.org.in.prs.ima</span> · Implemented in{' '}
-            <span className="font-mono text-slate-200">TatkalAccessibilityService.kt</span>
+            Target Portal: <span className="font-mono text-violet-300">irctc.co.in/eticket</span> · Direct Browser Automation
           </p>
 
           <div className="mt-4 rounded-lg border border-violet-900/50 bg-[#0B0B14] p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
               <Train className="h-3.5 w-3.5 text-violet-400" />
-              Active Encrypted Profile Ready for App Injection
+              Active Encrypted Profile Ready for Website Auto-Fill
             </div>
             <div className="mt-3 space-y-2 text-xs">
               <div className="flex justify-between border-b border-violet-950/80 pb-1.5">
@@ -215,7 +214,7 @@ export const RailToolsView: React.FC<RailToolsViewProps> = ({
           </div>
 
           <p className="mt-4 text-xs leading-relaxed text-slate-400">
-            In the Android APK, switching to the <strong className="text-slate-200">RAILCONNECT</strong> tab lets you enable the Accessibility Service and launch the official IRCTC Rail Connect app with your active AES-256 profile loaded.
+            In the Android APK, tapping <strong className="text-slate-200">Book Now</strong> opens IRCTC BETA directly inside the built-in WebView with live IST countdown, captcha alert, and automatic PNR + receipt capture.
           </p>
         </section>
       </div>

@@ -105,8 +105,11 @@ export KEY_PASSWORD="android"
 
 echo "=== [7/7] Building signed Release APK ==="
 rm -rf .gradle/configuration-cache
-gradle :app:assembleRelease \
+REL_CODE=$(( $(date +%s) - 1765000000 ))
+gradle :app:clean :app:assembleRelease \
   -Pandroid.aapt2FromMavenOverride="$PREFIX/bin/aapt2" \
+  -PappVersionCode="$REL_CODE" \
+  -PappVersionName="1.2.0" \
   --no-daemon \
   --no-configuration-cache \
   --stacktrace

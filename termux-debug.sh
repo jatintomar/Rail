@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 main() {
-    local script_path root log tools sdk staging dist build_counter_file build_num prev_num diag_code diag_version commit_sha apk out apk_out
+    local script_path root log tools sdk staging dist build_counter_file build_num prev_num rel_code rel_version commit_sha apk out apk_out ks_dir ks_file
     script_path="${BASH_SOURCE[0]:-${0:-}}"
     if [[ -n "$script_path" && -f "$script_path" ]]; then
         root="$(cd "$(dirname "$script_path")" && pwd)"
@@ -19,7 +19,7 @@ main() {
         fi
     fi
 
-    log="$HOME/rail-debug-build.log"
+    log="$HOME/rail-release-build.log"
     exec > >(tee "$log") 2>&1
     trap 'echo "Build failed at line $LINENO. See $log"' ERR
 
@@ -32,14 +32,14 @@ main() {
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
 
     local repo_url="${REPO_URL:-https://github.com/jatintomar/Rail.git}"
-    local branch="${DIAG_BRANCH:-main}"
+    local branch="${RELEASE_BRANCH:-main}"
     tools="$HOME/.rail-build"
     mkdir -p "$tools" "$ANDROID_HOME/cmdline-tools"
     cd "$tools"
 
-    if [[ "${KEEP_LOCAL:-0}" == "1" && -f "$root/android-app/app/src/diagnostic/AndroidManifest.xml" ]]; then
+    if [[ "${KEEP_LOCAL:-0}" == "1" && -f "$root/android-app/settings.gradle.kts" ]]; then
         echo "Building local source without remote sync (KEEP_LOCAL=1): $root"
-    elif [[ -d "$root/.git" && -f "$root/android-app/app/src/diagnostic/AndroidManifest.xml" ]]; then
+    elif [[ -d "$root/.git" && -f "$root/android-app/settings.gradle.kts" ]]; then
         echo "Syncing repo at $root with origin/$branch..."
         git -C "$root" fetch --depth 1 origin "$branch"
         git -C "$root" checkout -B "$branch" "origin/$branch"
@@ -82,40 +82,63 @@ main() {
         rm -f gradle.zip gradle.sha256
     fi
 
+    ks_dir="$HOME/.tatkalauto-keystore"
+    ks_file="$ks_dir/tatkal-release.jks"
+    mkdir -p "$ks_dir"
+    if [[ ! -f "$ks_file" ]]; then
+        echo "Creating persistent release keystore..."
+        keytool -genkeypair \
+            -v \
+            -keystore "$ks_file" \
+            -storepass android \
+            -keypass android \
+            -alias upload \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=TatkalAuto, OU=Mobile, O=TatkalAuto, L=Delhi, S=DL, C=IN" \
+            -noprompt
+    fi
+
+    export KEYSTORE_PATH="$ks_file"
+    export STORE_PASSWORD="android"
+    export KEY_ALIAS="upload"
+    export KEY_PASSWORD="android"
+
     cd "$root/android-app"
     printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
     rm -rf .gradle/configuration-cache "$HOME/.gradle/configuration-cache"
 
-    build_counter_file="$tools/diag-build-number"
-    build_num=2
+    build_counter_file="$tools/release-build-number"
+    build_num=1
     if [[ -f "$build_counter_file" ]]; then
-        prev_num="$(cat "$build_counter_file" 2>/dev/null || echo 1)"
+        prev_num="$(cat "$build_counter_file" 2>/dev/null || echo 0)"
         if [[ "$prev_num" =~ ^[0-9]+$ ]]; then
             build_num=$((prev_num + 1))
         fi
     fi
     printf '%s\n' "$build_num" > "$build_counter_file"
-    diag_code=$(( $(date +%s) - 1765000000 ))
-    if (( diag_code < build_num )); then diag_code=$build_num; fi
-    diag_version="1.1.${build_num}-${commit_sha}-$(date +%m%d.%H%M)-diagnostic"
-    echo "Building debug APK version: $diag_version (versionCode=$diag_code)"
+    rel_code=$(( $(date +%s) - 1765000000 ))
+    if (( rel_code < build_num )); then rel_code=$build_num; fi
+    rel_version="1.2.${build_num}-${commit_sha}"
+    echo "Building signed Release APK v$rel_version (versionCode=$rel_code)..."
 
-    "$tools/gradle-8.7/bin/gradle" :app:clean :app:assembleDiagnostic \
+    "$tools/gradle-8.7/bin/gradle" :app:clean :app:assembleRelease \
         -Pandroid.aapt2FromMavenOverride="$PREFIX/bin/aapt2" \
-        -PdiagVersionCode="$diag_code" \
-        -PdiagVersionName="$diag_version" \
+        -PappVersionCode="$rel_code" \
+        -PappVersionName="$rel_version" \
         --no-daemon --no-configuration-cache --max-workers=2 --stacktrace
 
-    apk=app/build/outputs/apk/diagnostic/app-diagnostic.apk
+    apk=app/build/outputs/apk/release/app-release.apk
     test -s "$apk"
     out="$HOME/storage/downloads"
     if [[ ! -w "$out" ]]; then
         echo "Downloads unavailable. Run termux-setup-storage to grant access."
         out="$HOME"
     fi
-    apk_out="$out/TatkalAuto-debug-v${diag_version}.apk"
+    apk_out="$out/TatkalAuto-v${rel_version}.apk"
     cp -f "$apk" "$apk_out"
-    echo "Signed debug APK (v$diag_version, commit $commit_sha) saved to $apk_out"
+    echo "Signed Release APK (v$rel_version, commit $commit_sha) saved to $apk_out"
 }
 
 main "$@"

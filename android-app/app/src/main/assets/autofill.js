@@ -1,64 +1,19 @@
 (function (globalScope) {
   "use strict";
 
-  // Diagnostic builds opt in. Never pass page text, inputs or config to this buffer.
-  function railTrace(stage, reason, error) {
-    try {
-      var queue = globalScope.__railExecution;
-      if (!Array.isArray(queue)) {
-        if (globalScope.location && globalScope.location.origin === "https://www.irctc.co.in") {
-          queue = globalScope.__railExecution = [];
-        } else {
-          return;
-        }
-      }
-      var entry = {stage:stage, reason:reason, at:Date.now()};
-      if (reason === "exception") {
-        entry.kind = error instanceof TypeError ? "type" : error instanceof RangeError ? "range" :
-          error instanceof ReferenceError ? "reference" : "other";
-        entry.frames = [];
-        String(error && error.stack || "").split("\n").slice(1,12).forEach(function (line) {
-          var match = line.match(/rail-autofill\.js:(\d{1,7}):(\d{1,7})\)?$/);
-          if (match && entry.frames.length < 4) entry.frames.push(match[1] + ":" + match[2]);
-        });
-      }
-      if (queue.length >= 96) queue.shift();
-      queue.push(entry);
-    } catch (_) { /* Logging must never interrupt the form. */ }
-  }
+  function railTrace() {}
+  function railTraceOnce() {}
+  function railReportAction() {}
+  function flushReportToDiagnostics() {}
 
-  function railTraceOnce(dedupeKey, stage, reason) {
+  function railStep(stepLabel) {
     try {
-      var seen = globalScope.__railLastTraces || (globalScope.__railLastTraces = {});
-      var val = stage + ":" + reason;
-      if (seen[dedupeKey] === val) return;
-      seen[dedupeKey] = val;
-      railTrace(stage, reason);
-    } catch (_) {}
-  }
-
-  function railReportAction(kind, name) {
-    try {
-      if (!globalScope.location || globalScope.location.origin !== "https://www.irctc.co.in") return;
-      var clean = String(name || "").toLowerCase().replace(/\[[^\]]*\]/g, "").replace(/[^a-z0-9_:-]/g, "_").slice(0, 48);
-      if (!clean) return;
-      var q = globalScope.__railActionReports;
-      if (!Array.isArray(q)) q = globalScope.__railActionReports = [];
-      if (q.length >= 64) q.shift();
-      q.push({ kind: kind, name: clean, at: Date.now() });
-    } catch (_) {}
-  }
-
-  function flushReportToDiagnostics(report) {
-    try {
-      if (!report || (!report.filledFields.length && !report.clickedActions.length && !report.skippedKeys.length)) return;
-      var sig = JSON.stringify([report.filledFields, report.clickedActions, report.skippedKeys]);
-      if (globalScope.__railLastReportSig === sig && !report.filledFields.length && !report.clickedActions.length) return;
-      globalScope.__railLastReportSig = sig;
-      report.filledFields.forEach(function (k) { railReportAction("filled", k); });
-      report.clickedActions.forEach(function (k) { railReportAction("clicked", k); });
-      if (!report.filledFields.length && !report.clickedActions.length) {
-        report.skippedKeys.slice(0, 12).forEach(function (k) { railReportAction("skipped", k); });
+      if (globalScope.__TATKAL_SIMULATOR_MODE__ || !stepLabel) return;
+      var clean = String(stepLabel).trim();
+      if (!clean || globalScope.__railLastStepSent === clean) return;
+      globalScope.__railLastStepSent = clean;
+      if (globalScope.AndroidBridge && typeof globalScope.AndroidBridge.onStepChanged === "function") {
+        globalScope.AndroidBridge.onStepChanged(clean);
       }
     } catch (_) {}
   }
@@ -2196,6 +2151,53 @@
     return null;
   }
 
+  function resolveVisibleCaptchaInput(scope) {
+    var inputSelectors = [
+      'app-captcha input',
+      'input[formcontrolname="captcha"]',
+      'input#captcha',
+      'input[placeholder*="Captcha" i]',
+      'input[name*="captcha" i]'
+    ];
+    for (var i = 0; i < inputSelectors.length; i++) {
+      var els = scope.querySelectorAll(inputSelectors[i]);
+      for (var j = 0; j < els.length; j++) {
+        if (isVisible(els[j]) && !els[j].disabled) return els[j];
+      }
+    }
+    return null;
+  }
+
+  function notifyVisibleCaptcha(scope, stageLabel) {
+    var capNode = hasVisibleCaptchaOnPage(scope);
+    if (!capNode) return false;
+    var capInput = resolveVisibleCaptchaInput(scope);
+    if (capInput && String(capInput.value || "").trim().length >= 3) {
+      return true;
+    }
+    var capImg = scope.querySelector('img[src*="captcha" i], app-captcha img');
+    var imgSig = capImg ? String(capImg.getAttribute("src") || "").slice(-32) : "";
+    var sig = [globalScope.location && globalScope.location.href || "", stageLabel || "", imgSig].join("|");
+    railStep("Captcha (" + (stageLabel || "Verify") + ")");
+    if (globalScope.__railCaptchaAlertSig === sig) return true;
+    globalScope.__railCaptchaAlertSig = sig;
+    if (capInput && !globalScope.__TATKAL_SIMULATOR_MODE__) {
+      try {
+        capInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        capInput.focus();
+        capInput.click();
+      } catch (_err) {}
+    }
+    try {
+      if (!globalScope.__TATKAL_SIMULATOR_MODE__ &&
+          globalScope.AndroidBridge &&
+          typeof globalScope.AndroidBridge.onCaptchaDetected === "function") {
+        globalScope.AndroidBridge.onCaptchaDetected(stageLabel || "Verify");
+      }
+    } catch (_err) {}
+    return true;
+  }
+
   function loginContainerFor(scope, userInput, passInput) {
     var anchor = (passInput && isVisible(passInput) && passInput) || (userInput && isVisible(userInput) && userInput) || passInput || userInput;
     return (anchor && anchor.closest && anchor.closest("[role='dialog'], .cdk-overlay-pane, app-login, form, section")) || scope;
@@ -2243,7 +2245,7 @@
     setTimeout(function () {
       if (globalScope.__tatkalManualPaused) return;
       var loginRoot = loginContainerFor(scope, userInput, passInput);
-      if (hasVisibleCaptchaOnPage(loginRoot)) {
+      if (notifyVisibleCaptcha(loginRoot, "Login")) {
         railTraceOnce("login_captcha", "captcha", "visible");
         return;
       }
@@ -2553,8 +2555,9 @@
   function selectListedClass(scope, config, report) {
     railTrace("train","check");
     var train = String(config.trainNumber || "").trim();
-    var cls = String(config.travelClass || "").trim().toUpperCase();
-    if (!/^\d{4,5}$/.test(train) || !/^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(cls) ||
+    var primaryCls = String(config.travelClass || "").trim().toUpperCase();
+    var backupCls = String(config.backupClass || "").trim().toUpperCase();
+    if (!/^\d{4,5}$/.test(train) || !/^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(primaryCls) ||
         globalScope.__tatkalManualPaused || config.availabilityMode === "MANUAL") {
       railTrace("train", globalScope.__tatkalManualPaused || config.availabilityMode === "MANUAL" ? "manual" : "invalid_config");
       return;
@@ -2564,11 +2567,12 @@
     });
     function trainPanel(node) { return matchingTrainPanel(node, scope, train); }
     function label(node) { return (node.innerText || node.textContent || "").trim(); }
-    var key = [train,cls,config.journeyDate,config.srcStation,config.dstStation].join("|");
     var href = globalScope.location.href;
-    if (globalScope.__railManualBook || globalScope.__railDifferentTrain || (globalScope.__railManualClass && globalScope.__railManualClass !== cls)) return;
+    if (globalScope.__railManualBook || globalScope.__railDifferentTrain ||
+        (globalScope.__railManualClass && globalScope.__railManualClass !== primaryCls && globalScope.__railManualClass !== backupCls)) {
+      return;
+    }
 
-    var matches = [];
     var classCode = /\b(?:SL|[123]A|3E|2S|CC|EC|EA)\b/g;
     var bookBtnRegex = /^(?:book(?:\s*now)?|proceed\s+to\s+book)$/i;
     var avlStatusRegex = /\b(?:AVAILABLE|AVL|CURR(?:ENT)?[_\s-]*AV(?:AI)?L(?:ABLE)?|WL|RLWL|PQWL|TQWL|GNWL|RAC|REGRET|NOT\s+AVAILABLE)\b/;
@@ -2613,174 +2617,202 @@
       return fallbackText;
     }
 
-    var sawUnconfirmedBook = false;
     var visibleBookBtns = buttons.filter(function (btn) { return bookBtnRegex.test(label(btn)); });
 
-    visibleBookBtns.forEach(function (btn) {
-      var panel = trainPanel(btn);
-      if (!panel) return;
-      for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
-        var text = (tile.innerText || tile.textContent || "").toUpperCase();
-        var dCodes = distinctClassCodes(text);
-        if (dCodes.some(function (code) { return code !== cls; })) break;
-        if (!dCodes.length || dCodes.length !== 1 || dCodes[0] !== cls) continue;
-        var hasStatus = avlStatusRegex.test(text);
-        if (!hasStatus && tile.parentElement && tile.parentElement !== panel) continue;
-        var resolved = resolvePanelAvailabilityText(panel, text);
-        if (!config.bookOnlyConfirm || hasConfirmedSeatText(resolved)) {
-          matches.push(btn);
-        } else if (avlStatusRegex.test(resolved)) {
-          sawUnconfirmedBook = true;
-        }
-        break;
-      }
-    });
-    if (!matches.length) {
+    function attemptClassSelection(cls, isFallback) {
+      var key = [train, cls, config.journeyDate, config.srcStation, config.dstStation].join("|");
+      var matches = [];
+      var sawUnconfirmedBook = false;
+
       visibleBookBtns.forEach(function (btn) {
         var panel = trainPanel(btn);
         if (!panel) return;
-        var activeTabs = Array.from(panel.querySelectorAll('button,[role="button"],a')).filter(function (chip) {
-          var code = extractBetaClassCode(label(chip));
-          if (!code) return false;
-          var clsName = typeof chip.className === "string" ? chip.className : "";
-          return chip.getAttribute("aria-selected") === "true" ||
-            chip.getAttribute("aria-pressed") === "true" ||
-            chip.getAttribute("data-state") === "active" ||
-            /\b(active|selected|p-highlight)\b/i.test(clsName);
-        }).map(function (chip) { return extractBetaClassCode(label(chip)); });
-        var panelBookBtns = visibleBookBtns.filter(function (b) { return trainPanel(b) === panel; });
-        var tabOk = activeTabs.length > 0 && activeTabs.every(function (c) { return c === cls; });
-        var avlCheckedOk = globalScope.__railAvailability === key && panelBookBtns.length === 1;
-        if (!tabOk && !avlCheckedOk) return;
-        var bestDrawer = btn.parentElement || panel;
-        for (var node = btn.parentElement; node && node !== panel; node = node.parentElement) {
-          var nText = (node.innerText || node.textContent || "").toUpperCase();
-          var nCodes = distinctClassCodes(nText);
-          if (nCodes.some(function (c) { return c !== cls; })) break;
-          bestDrawer = node;
-          if (avlStatusRegex.test(nText)) break;
-        }
-        var drawerText = (bestDrawer.innerText || bestDrawer.textContent || "").toUpperCase();
-        var boxCodes = distinctClassCodes(drawerText);
-        var confirmText = resolvePanelAvailabilityText(panel, drawerText);
-        if (!boxCodes.length || boxCodes.every(function (c) { return c === cls; })) {
-          if (!config.bookOnlyConfirm || hasConfirmedSeatText(confirmText)) {
+        for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
+          var text = (tile.innerText || tile.textContent || "").toUpperCase();
+          var dCodes = distinctClassCodes(text);
+          if (dCodes.some(function (code) { return code !== cls; })) break;
+          if (!dCodes.length || dCodes.length !== 1 || dCodes[0] !== cls) continue;
+          var hasStatus = avlStatusRegex.test(text);
+          if (!hasStatus && tile.parentElement && tile.parentElement !== panel) continue;
+          var resolved = resolvePanelAvailabilityText(panel, text);
+          if (!config.bookOnlyConfirm || hasConfirmedSeatText(resolved)) {
             matches.push(btn);
-          } else if (avlStatusRegex.test(confirmText)) {
+          } else if (avlStatusRegex.test(resolved)) {
             sawUnconfirmedBook = true;
           }
+          break;
         }
       });
-    }
-    if (!matches.length && globalScope.__railAvailability === key && visibleBookBtns.length) {
-      var trainLen = String(train).length;
-      var otherTrainRegex = trainLen === 4 ? /\b\d{4,5}\b/g : /\b\d{5}\b/g;
-      var orphanBooks = visibleBookBtns.filter(function (b) { return !trainPanel(b); });
-      if (orphanBooks.length === 1) {
-        var oBtn = orphanBooks[0];
-        var modalRoot = (oBtn.closest && oBtn.closest('[role="dialog"], .cdk-overlay-pane, [class*="drawer" i], [class*="sheet" i], [class*="modal" i], [class*="bottom" i], footer, section')) || oBtn.parentElement;
-        if (modalRoot && modalRoot !== scope.body) {
-          var mClean = (modalRoot.innerText || modalRoot.textContent || "").toUpperCase().replace(/(?:₹|RS\.?|INR)\s*\d+(?:\.\d+)?/gi, " ");
-          if (trainLen === 4) mClean = mClean.replace(/\b20\d{2}\b/g, " ");
-          var mNums = mClean.match(otherTrainRegex) || [];
-          var conflictingTrain = mNums.some(function (num) { return num !== train; });
-          var mCodes = distinctClassCodes(mClean);
-          var classOk = !mCodes.length || mCodes.indexOf(cls) !== -1;
-          var resolvedPortalText = resolvePanelAvailabilityText(modalRoot, mClean);
-          if (!avlStatusRegex.test(resolvedPortalText)) {
-            var cardFallback = findBetaMatchedTrainCard(scope, train);
-            if (cardFallback) resolvedPortalText = resolvePanelAvailabilityText(cardFallback, "");
+      if (!matches.length) {
+        visibleBookBtns.forEach(function (btn) {
+          var panel = trainPanel(btn);
+          if (!panel) return;
+          var activeTabs = Array.from(panel.querySelectorAll('button,[role="button"],a')).filter(function (chip) {
+            var code = extractBetaClassCode(label(chip));
+            if (!code) return false;
+            var clsName = typeof chip.className === "string" ? chip.className : "";
+            return chip.getAttribute("aria-selected") === "true" ||
+              chip.getAttribute("aria-pressed") === "true" ||
+              chip.getAttribute("data-state") === "active" ||
+              /\b(active|selected|p-highlight)\b/i.test(clsName);
+          }).map(function (chip) { return extractBetaClassCode(label(chip)); });
+          var panelBookBtns = visibleBookBtns.filter(function (b) { return trainPanel(b) === panel; });
+          var tabOk = activeTabs.length > 0 && activeTabs.every(function (c) { return c === cls; });
+          var avlCheckedOk = globalScope.__railAvailability === key && panelBookBtns.length === 1;
+          if (!tabOk && !avlCheckedOk) return;
+          var bestDrawer = btn.parentElement || panel;
+          for (var node = btn.parentElement; node && node !== panel; node = node.parentElement) {
+            var nText = (node.innerText || node.textContent || "").toUpperCase();
+            var nCodes = distinctClassCodes(nText);
+            if (nCodes.some(function (c) { return c !== cls; })) break;
+            bestDrawer = node;
+            if (avlStatusRegex.test(nText)) break;
           }
-          if (!conflictingTrain && classOk) {
-            if (!config.bookOnlyConfirm || hasConfirmedSeatText(resolvedPortalText)) {
-              matches.push(oBtn);
-            } else if (avlStatusRegex.test(resolvedPortalText)) {
+          var drawerText = (bestDrawer.innerText || bestDrawer.textContent || "").toUpperCase();
+          var boxCodes = distinctClassCodes(drawerText);
+          var confirmText = resolvePanelAvailabilityText(panel, drawerText);
+          if (!boxCodes.length || boxCodes.every(function (c) { return c === cls; })) {
+            if (!config.bookOnlyConfirm || hasConfirmedSeatText(confirmText)) {
+              matches.push(btn);
+            } else if (avlStatusRegex.test(confirmText)) {
               sawUnconfirmedBook = true;
+            }
+          }
+        });
+      }
+      if (!matches.length && globalScope.__railAvailability === key && visibleBookBtns.length) {
+        var trainLen = String(train).length;
+        var otherTrainRegex = trainLen === 4 ? /\b\d{4,5}\b/g : /\b\d{5}\b/g;
+        var orphanBooks = visibleBookBtns.filter(function (b) { return !trainPanel(b); });
+        if (orphanBooks.length === 1) {
+          var oBtn = orphanBooks[0];
+          var modalRoot = (oBtn.closest && oBtn.closest('[role="dialog"], .cdk-overlay-pane, [class*="drawer" i], [class*="sheet" i], [class*="modal" i], [class*="bottom" i], footer, section')) || oBtn.parentElement;
+          if (modalRoot && modalRoot !== scope.body) {
+            var mClean = (modalRoot.innerText || modalRoot.textContent || "").toUpperCase().replace(/(?:₹|RS\.?|INR)\s*\d+(?:\.\d+)?/gi, " ");
+            if (trainLen === 4) mClean = mClean.replace(/\b20\d{2}\b/g, " ");
+            var mNums = mClean.match(otherTrainRegex) || [];
+            var conflictingTrain = mNums.some(function (num) { return num !== train; });
+            var mCodes = distinctClassCodes(mClean);
+            var classOk = !mCodes.length || mCodes.indexOf(cls) !== -1;
+            var resolvedPortalText = resolvePanelAvailabilityText(modalRoot, mClean);
+            if (!avlStatusRegex.test(resolvedPortalText)) {
+              var cardFallback = findBetaMatchedTrainCard(scope, train);
+              if (cardFallback) resolvedPortalText = resolvePanelAvailabilityText(cardFallback, "");
+            }
+            if (!conflictingTrain && classOk) {
+              if (!config.bookOnlyConfirm || hasConfirmedSeatText(resolvedPortalText)) {
+                matches.push(oBtn);
+              } else if (avlStatusRegex.test(resolvedPortalText)) {
+                sawUnconfirmedBook = true;
+              }
             }
           }
         }
       }
-    }
-    if (matches.length === 1 && globalScope.__railClass !== key) {
-      railTrace("class","match");
-      railTrace("class","click_attempt");
-      globalScope.__railClass = key;
-      matches[0].click();
-      report.clickedActions.push("select_train_class:" + train + "_" + cls);
-      return;
-    }
-    if (matches.length > 1) railTrace("class","ambiguous");
-    else if (visibleBookBtns.length && globalScope.__railClass !== key) {
-      railTraceOnce("book_skip_" + key, "booking", sawUnconfirmedBook ? "unconfirmed" : "ambiguous");
-    }
-
-    var panelAvailability = buttons.filter(function (btn) {
-      return /^(check|get|refresh)\s+availability$/i.test(label(btn)) && trainPanel(btn);
-    });
-    var scopedAvailability = panelAvailability.filter(function (btn) {
-      var panel = trainPanel(btn);
-      if (!panel) return false;
-      for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
-        if (tile.querySelectorAll("button").length > 5) break;
-        var codes = ((tile.innerText || "").toUpperCase().match(classCode)) || [];
-        if (!codes.length) continue;
-        return codes.every(function (code) { return code === cls; });
+      if (matches.length === 1 && globalScope.__railClass !== key) {
+        railTrace("class","match");
+        railTrace("class","click_attempt");
+        railStep(isFallback ? "Booking Backup " + cls : "Clicking Book (" + cls + ")");
+        globalScope.__railClass = key;
+        matches[0].click();
+        report.clickedActions.push("select_train_class:" + train + "_" + cls);
+        return "book_clicked";
       }
-      return false;
-    });
-    var availability = scopedAvailability.length ? scopedAvailability : panelAvailability;
-    railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
-    if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
-      globalScope.__railAvailability = key;
-      globalScope.__railPendingAction = { kind: "availability", href: href, at: Date.now() };
-      railTrace("availability","click_attempt");
-      availability[0].click();
-      report.clickedActions.push("check_availability:" + train);
-      [750, 1550, 2350].forEach(function (delay) {
-        setTimeout(function () {
-          if (!globalScope.__tatkalManualPaused && globalScope.location.href === href && betaPage("train-list")) {
-            selectListedClass(scope, config, report);
-          }
-        }, delay);
-      });
-      return;
-    }
-    if (availability.length && !globalScope.__railManualAvailability) return;
-
-    var matchedPanel = null;
-    var classChips = buttons.filter(function (btn) {
-      if (extractBetaClassCode(label(btn)) !== cls) return false;
-      var panel = trainPanel(btn);
-      if (!panel) return false;
-      if (!matchedPanel) matchedPanel = panel;
-      return btn.getAttribute("aria-selected") !== "true" && btn.getAttribute("aria-pressed") !== "true";
-    });
-    railTrace("class",classChips.length === 1 ? "match" : classChips.length ? "ambiguous" : "missing");
-    if (classChips.length === 1 && globalScope.__railClassChip !== key) {
-      railTrace("class","click_attempt");
-      globalScope.__railClassChip = key;
-      if (matchedPanel && !matchedPanel.getAttribute("data-tatkal-scrolled")) {
-        matchedPanel.setAttribute("data-tatkal-scrolled", "true");
-        try { matchedPanel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_err) {}
+      if (matches.length > 1) railTrace("class","ambiguous");
+      else if (visibleBookBtns.length && globalScope.__railClass !== key) {
+        railTraceOnce("book_skip_" + key, "booking", sawUnconfirmedBook ? "unconfirmed" : "ambiguous");
       }
-      classChips[0].click();
-      report.clickedActions.push("select_train_class:" + train + "_" + cls);
-      [750, 1550].forEach(function (delay) {
-        setTimeout(function () {
-          if (!globalScope.__tatkalManualPaused && globalScope.location.href === href && betaPage("train-list")) {
-            selectListedClass(scope, config, report);
-          }
-        }, delay);
+      if (sawUnconfirmedBook) {
+        return "unconfirmed";
+      }
+
+      var panelAvailability = buttons.filter(function (btn) {
+        return /^(check|get|refresh)\s+availability$/i.test(label(btn)) && trainPanel(btn);
       });
-      return;
+      var scopedAvailability = panelAvailability.filter(function (btn) {
+        var panel = trainPanel(btn);
+        if (!panel) return false;
+        for (var tile = btn.parentElement; tile && tile !== panel; tile = tile.parentElement) {
+          if (tile.querySelectorAll("button").length > 5) break;
+          var codes = ((tile.innerText || "").toUpperCase().match(classCode)) || [];
+          if (!codes.length) continue;
+          return codes.every(function (code) { return code === cls; });
+        }
+        return false;
+      });
+      var matchedPanel = null;
+      var classChips = buttons.filter(function (btn) {
+        if (extractBetaClassCode(label(btn)) !== cls) return false;
+        var panel = trainPanel(btn);
+        if (!panel) return false;
+        if (!matchedPanel) matchedPanel = panel;
+        return btn.getAttribute("aria-selected") !== "true" && btn.getAttribute("aria-pressed") !== "true";
+      });
+      var hasClassChipAtAll = buttons.some(function (btn) {
+        return extractBetaClassCode(label(btn)) === cls && Boolean(trainPanel(btn));
+      });
+      var availability = scopedAvailability.length ? scopedAvailability : (!classChips.length ? panelAvailability : []);
+      if (!isFallback) railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
+      if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
+        globalScope.__railAvailability = key;
+        globalScope.__railPendingAction = { kind: "availability", href: href, at: Date.now() };
+        railTrace("availability","click_attempt");
+        railStep("Checking Seats (" + cls + ")");
+        availability[0].click();
+        report.clickedActions.push("check_availability:" + train);
+        [750, 1550, 2350].forEach(function (delay) {
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && globalScope.location.href === href && betaPage("train-list")) {
+              selectListedClass(scope, config, report);
+            }
+          }, delay);
+        });
+        return "avail_clicked";
+      }
+      if (availability.length && !globalScope.__railManualAvailability) return "waiting";
+
+      if (!isFallback) railTrace("class",classChips.length === 1 ? "match" : classChips.length ? "ambiguous" : "missing");
+      if (classChips.length === 1 && globalScope.__railClassChip !== key) {
+        railTrace("class","click_attempt");
+        railStep(isFallback ? "Selecting Backup " + cls : "Selecting " + cls);
+        globalScope.__railClassChip = key;
+        if (matchedPanel && !matchedPanel.getAttribute("data-tatkal-scrolled")) {
+          matchedPanel.setAttribute("data-tatkal-scrolled", "true");
+          try { matchedPanel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_err) {}
+        }
+        classChips[0].click();
+        report.clickedActions.push("select_train_class:" + train + "_" + cls);
+        [750, 1550].forEach(function (delay) {
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && globalScope.location.href === href && betaPage("train-list")) {
+              selectListedClass(scope, config, report);
+            }
+          }, delay);
+        });
+        return "chip_clicked";
+      }
+
+      if (!hasClassChipAtAll && !availability.length) {
+        return "missing";
+      }
+      return "done";
     }
 
-    if (!matchedPanel) {
-      var anyPanelBtn = buttons.find(function (btn) { return Boolean(trainPanel(btn)); });
-      matchedPanel = anyPanelBtn ? trainPanel(anyPanelBtn) : findBetaMatchedTrainCard(scope, train);
+    var primaryStatus = attemptClassSelection(primaryCls, false);
+    if ((primaryStatus === "unconfirmed" || primaryStatus === "missing") &&
+        backupCls && backupCls !== primaryCls && /^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(backupCls)) {
+      railStep("Backup Class " + backupCls);
+      var backupStatus = attemptClassSelection(backupCls, true);
+      if (backupStatus === "book_clicked" || backupStatus === "chip_clicked" || backupStatus === "avail_clicked") {
+        report.clickedActions.push("backup_class:" + train + "_" + backupCls);
+        return;
+      }
     }
-    if (matchedPanel) {
-      tryClickBetaAvailabilityAndBook(matchedPanel, config, report);
+
+    var fallbackBtn = buttons.find(function (btn) { return Boolean(trainPanel(btn)); });
+    var fallbackPanel = fallbackBtn ? trainPanel(fallbackBtn) : findBetaMatchedTrainCard(scope, train);
+    if (primaryStatus === "done" && fallbackPanel) {
+      tryClickBetaAvailabilityAndBook(fallbackPanel, config, report);
     }
   }
 
@@ -3630,6 +3662,240 @@
     return parts[2] + "/" + parts[1] + "/" + parts[0];
   }
 
+  function applyBetaBoardingStation(scope, config, selectors, report) {
+    if (!config || !config.boardingStation || globalScope.__TATKAL_SIMULATOR_MODE__) return false;
+    var path = String((globalScope.location && globalScope.location.pathname) || "");
+    if (betaPage("train-search") || betaPage("train-list") || /payment/i.test(path)) return false;
+
+    var targetCode = extractStationCode(config.boardingStation);
+    var srcCode = extractStationCode(config.srcStation);
+    if (!targetCode || (srcCode && targetCode === srcCode)) return false;
+    if (globalScope.__railBoardingSelected === targetCode) return false;
+
+    var doc = scope.ownerDocument || scope || document;
+    var codeRegex = new RegExp("(^|[\\s(\\-–,])" + targetCode + "($|[\\s)\\-–,])", "i");
+    var cityUpper = String(config.boardingStation || "")
+      .split("-")[0]
+      .replace(/\(.*\)/, "")
+      .trim()
+      .toUpperCase();
+
+    function pickOptionInBoardingOverlay(dialog) {
+      if (!dialog) return false;
+      var items = Array.from(dialog.querySelectorAll(
+        '[role="option"], [role="radio"], li, button, a, label, div[tabindex], div.cursor-pointer, div[class*="cursor"], div'
+      ));
+      var bestItem = null;
+      var bestScore = -1;
+      var bestArea = 999999999;
+
+      for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (!isVisible(item)) continue;
+        if (item.closest && item.closest("header, nav, app-header")) continue;
+        if (item.querySelector && item.querySelector('input[type="text"], input[type="search"], input:not([type="radio"]):not([type="checkbox"])')) {
+          continue;
+        }
+        var rect = item.getBoundingClientRect ? item.getBoundingClientRect() : null;
+        if (rect && rect.width > 0 && rect.height > 0 && (rect.height < 22 || rect.height > 150 || rect.width < 80)) {
+          continue;
+        }
+
+        var rawTxt = (item.innerText || item.textContent || "").replace(/\s+/g, " ").trim();
+        var txt = rawTxt.toUpperCase();
+        if (!txt || txt.length < 3 || txt.length > 170) continue;
+        if (/^(CLOSE|CANCEL|CLEAR|BACK|OK|DONE|APPLY|CONFIRM|SAVE|CHANGE|SEARCH|SELECT BOARDING(?: STATION)?|CHANGE BOARDING(?: STATION)?)$/.test(txt)) {
+          continue;
+        }
+
+        var hasCode = codeRegex.test(txt);
+        var hasCity = cityUpper.length >= 4 && txt.indexOf(cityUpper) !== -1;
+        if (!hasCode && !hasCity) continue;
+
+        var score = (hasCode ? 12 : 0) + (hasCity ? 5 : 0);
+        var tag = item.tagName ? item.tagName.toUpperCase() : "";
+        var role = item.getAttribute ? (item.getAttribute("role") || "").toLowerCase() : "";
+        if (role === "radio" || role === "option") score += 4;
+        if (item.querySelector && item.querySelector('input[type="radio"]')) score += 4;
+        if (/^(LI|BUTTON|LABEL|A)$/.test(tag)) score += 2;
+        if (/\b\d{1,2}:\d{2}\b/.test(txt)) score += 2;
+        var area = rect && rect.width > 0 && rect.height > 0 ? rect.width * rect.height : txt.length * 10;
+
+        if (score > bestScore || (score === bestScore && area < bestArea)) {
+          bestScore = score;
+          bestArea = area;
+          bestItem = item;
+        }
+      }
+
+      if (!bestItem) return false;
+      var radio = bestItem.querySelector ? bestItem.querySelector('input[type="radio"]') : null;
+      if (radio && typeof radio.click === "function") radio.click();
+      if (typeof bestItem.click === "function") bestItem.click();
+
+      globalScope.__railBoardingSelected = targetCode;
+      if (report && report.clickedActions) report.clickedActions.push("beta_boarding:" + targetCode);
+      railStep("Boarding: " + targetCode);
+
+      var confirmBtns = Array.from(dialog.querySelectorAll("button, [role='button'], input[type='button'], input[type='submit']"));
+      for (var b = 0; b < confirmBtns.length; b++) {
+        var btn = confirmBtns[b];
+        if (!isVisible(btn) || btn.disabled) continue;
+        var bTxt = (btn.innerText || btn.textContent || btn.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (/^(confirm|apply|save|done|ok|update|submit|proceed)$/.test(bTxt)) {
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && isVisible(btn) && !btn.disabled) {
+              btn.click();
+            }
+          }, 180);
+          break;
+        }
+      }
+      return true;
+    }
+
+    // Phase A: If a Boarding Station modal/sheet/dialog is already open, pick target stop directly.
+    var overlays = Array.from(doc.querySelectorAll('[role="dialog"], .cdk-overlay-pane, .p-dialog, [class*="sheet" i], [class*="modal" i]'));
+    for (var o = overlays.length - 1; o >= 0; o--) {
+      var overlay = overlays[o];
+      if (!isVisible(overlay)) continue;
+      if (overlay.querySelector && overlay.querySelector('input[type="password"]')) continue;
+      var ovText = (overlay.innerText || overlay.textContent || "").replace(/\s+/g, " ").trim();
+      if (!ovText || /captcha|sign\s*in|forgot\s*password/i.test(ovText)) continue;
+      var looksLikeBoarding = /boarding\s*(?:station|point|stop)|change\s*boarding|select\s*boarding/i.test(ovText) ||
+        (codeRegex.test(ovText.toUpperCase()) && /\b[A-Z]{2,5}\b/.test(ovText) && (srcCode ? new RegExp("\\b" + srcCode + "\\b").test(ovText.toUpperCase()) : true));
+      if (!looksLikeBoarding) continue;
+
+      var searchInp = overlay.querySelector && overlay.querySelector('input[type="search"], input[placeholder*="search" i], input[placeholder*="station" i], input[type="text"], input:not([type])');
+      if (searchInp && isVisible(searchInp)) {
+        var stType = (searchInp.getAttribute && searchInp.getAttribute("type") || "").toLowerCase();
+        if (stType !== "radio" && stType !== "checkbox" && stType !== "hidden" &&
+            searchInp.getAttribute && searchInp.getAttribute("data-tatkal-boarding-q") !== targetCode) {
+          searchInp.setAttribute("data-tatkal-boarding-q", targetCode);
+          setNativeInputValue(searchInp, targetCode);
+          setTimeout(function () {
+            if (!globalScope.__tatkalManualPaused && globalScope.__railBoardingSelected !== targetCode) {
+              pickOptionInBoardingOverlay(overlay);
+            }
+          }, 360);
+          return true;
+        }
+      }
+      if (pickOptionInBoardingOverlay(overlay)) {
+        return true;
+      }
+    }
+
+    // Phase B1: Classic <select> or direct mapped input if visible.
+    var mappedNode = resolveField(scope, selectors, "boarding_station");
+    if (mappedNode && isVisible(mappedNode)) {
+      var mappedTag = mappedNode.tagName ? mappedNode.tagName.toLowerCase() : "";
+      if (mappedTag === "select") {
+        if (setSelectValue(mappedNode, targetCode, "boarding_station")) {
+          globalScope.__railBoardingSelected = targetCode;
+          if (report && report.filledFields) report.filledFields.push("boarding_station");
+          railStep("Boarding: " + targetCode);
+          return true;
+        }
+        return false;
+      }
+    }
+
+    // Check if the page already shows targetCode on the boarding card/row.
+    var existingCards = Array.from(scope.querySelectorAll("div, section, p, span, button"));
+    for (var c = 0; c < existingCards.length; c++) {
+      var card = existingCards[c];
+      if (!isVisible(card)) continue;
+      if (card.closest && card.closest("header, nav, app-header, [role='dialog'], .cdk-overlay-pane")) continue;
+      var cardTxt = (card.innerText || card.textContent || "").replace(/\s+/g, " ").trim();
+      if (!cardTxt || cardTxt.length > 150) continue;
+      if (/\bboarding\b/i.test(cardTxt) && !/\bfrom\b.*\bto\b/i.test(cardTxt) && codeRegex.test(cardTxt.toUpperCase())) {
+        globalScope.__railBoardingSelected = targetCode;
+        return false;
+      }
+    }
+
+    // Phase B2: Open BETA "Change Boarding" / "Boarding Station" button or card once.
+    if (globalScope.__railBoardingOpenAt && Date.now() - globalScope.__railBoardingOpenAt < 3500) {
+      return false;
+    }
+
+    var triggerBtn = null;
+    var triggerScore = -1;
+    var clickables = Array.from(scope.querySelectorAll("button, a, [role='button'], [tabindex], div.cursor-pointer"));
+    for (var k = 0; k < clickables.length; k++) {
+      var cb = clickables[k];
+      if (!isVisible(cb) || cb.disabled || isUserLockedNode(cb)) continue;
+      if (cb.closest && cb.closest("header, nav, app-header, [role='dialog'], .cdk-overlay-pane")) continue;
+      var cbTxt = (cb.innerText || cb.textContent || "").replace(/\s+/g, " ").trim();
+      if (!cbTxt || cbTxt.length > 80) continue;
+      var sc = 0;
+      if (/^(?:change|edit|modify|select)?\s*boarding(?:\s*(?:station|point|stop))?$/i.test(cbTxt)) {
+        sc = 10;
+      } else if (/^change$/i.test(cbTxt)) {
+        var parTxt = (cb.parentElement && (cb.parentElement.innerText || cb.parentElement.textContent) || "").replace(/\s+/g, " ").trim();
+        if (parTxt.length <= 180 && /\bboarding\b/i.test(parTxt) && !/\bfrom\b.*\bto\b/i.test(parTxt)) {
+          sc = 9;
+        }
+      } else if (/boarding\s*(?:station|point)/i.test(cbTxt) && !/\bfrom\b.*\bto\b/i.test(cbTxt)) {
+        sc = 6;
+      }
+      if (sc > triggerScore) {
+        triggerScore = sc;
+        triggerBtn = cb;
+      }
+    }
+    if (!triggerBtn) {
+      triggerBtn = findBetaFieldCard(scope, /^(?:change\s+)?boarding\b/i, /\b(from|to)\b/i, []);
+    }
+    if (!triggerBtn || typeof triggerBtn.click !== "function") return false;
+
+    globalScope.__railBoardingOpenAt = Date.now();
+    triggerBtn.click();
+    if (report && report.clickedActions) report.clickedActions.push("open_boarding_popup");
+
+    var attemptPick = function () {
+      if (globalScope.__tatkalManualPaused || globalScope.__railBoardingSelected === targetCode) return;
+      applyBetaBoardingStation(scope, config, selectors, report);
+    };
+    setTimeout(attemptPick, 320);
+    setTimeout(attemptPick, 720);
+    return true;
+  }
+
+  function detectAndReportConfirmedBooking(scope, config) {
+    if (globalScope.__TATKAL_SIMULATOR_MODE__ || betaPage("train-search") || betaPage("train-list")) return false;
+    var path = String((globalScope.location && globalScope.location.pathname) || "");
+    var bodyText = ((scope.body && (scope.body.innerText || scope.body.textContent)) || "").replace(/\s+/g, " ").trim();
+    if (!bodyText) return false;
+
+    var hasConfirmBanner = /\b(?:ticket\s+booked\s+successfully|booking\s+confirmed|congratulations!?\s+you\s+have\s+successfully\s+booked|electronic\s+reservation\s+slip|e-?ticket\s+booked|your\s+ticket\s+is\s+booked)\b/i.test(bodyText) ||
+      (/confirmation|booking-success|ticket-details|ers|booked/i.test(path) && /\bpnr\b/i.test(bodyText) &&
+        !/\b(?:book\s+ticket|passenger\s+details|make\s+payment|pay\s*&?\s*book)\b/i.test(bodyText));
+    if (!hasConfirmBanner) return false;
+
+    var pnrMatch = bodyText.match(/\bPNR(?:\s*(?:NO\.?|NUMBER|:|#))?\s*[:\-]?\s*(\d{10})\b/i);
+    var pnr = pnrMatch && pnrMatch[1];
+    if (!pnr || globalScope.__railCapturedPnr === pnr) return false;
+
+    globalScope.__railCapturedPnr = pnr;
+    railStep("Booked! PNR " + pnr);
+    try {
+      if (globalScope.AndroidBridge && typeof globalScope.AndroidBridge.onBookingConfirmed === "function") {
+        globalScope.AndroidBridge.onBookingConfirmed(JSON.stringify({
+          pnr: pnr,
+          trainNumber: (config && config.trainNumber) || "",
+          from: extractStationCode(config && config.srcStation),
+          to: extractStationCode(config && config.dstStation),
+          travelClass: (config && config.travelClass) || "",
+          journeyDate: (config && config.journeyDate) || "",
+          url: (globalScope.location && globalScope.location.href) || ""
+        }));
+      }
+    } catch (_err) {}
+    return true;
+  }
+
   function runAutoFill(userConfigInput, savedSelectorsInput, rootScope) {
     railTrace("run","start");
     try {
@@ -3677,11 +3943,18 @@
         clearTimeout(globalScope.__railRetryTimer);
         globalScope.__railLastTraces = null;
         globalScope.__railLastReportSig = null;
+        globalScope.__railCaptchaAlertSig = null;
+        globalScope.__railBoardingSelected = "";
+        globalScope.__railBoardingOpenAt = 0;
+        if (betaPage("train-search")) {
+          globalScope.__railCapturedPnr = "";
+        }
       }
     }
 
     if (globalScope.__tatkalManualPaused) {
       railTrace("run","paused");
+      railStep("Manual Mode");
       return {
         filledFields: [],
         clickedActions: [],
@@ -3698,6 +3971,7 @@
     railTrace("popups","start");
     dismissIrctcPopups(scope, report);
     if (handleTatkalErrorRecovery(scope, config, selectors, report)) {
+      railStep("Retrying Server Error");
       flushReportToDiagnostics(report);
       return report;
     }
@@ -3710,6 +3984,9 @@
       return /login|profile/.test(action);
     }))) {
       railTrace("login",dialogVisible ? "dialog" : "action");
+      if (dialogVisible && !notifyVisibleCaptcha(scope, "Login")) {
+        railStep("Logging in...");
+      }
       cancelPendingStationQueue();
       globalScope.__railJourney = null;
       resumeAfterDialog(scope);
@@ -3717,7 +3994,16 @@
       return report;
     }
     railTrace("run",journeyPage ? "journey" : "other_page");
-    if (journeyPage) clearJourneyWait();
+    if (journeyPage) {
+      clearJourneyWait();
+      railStep("Filling Journey");
+    } else if (betaPage("train-list")) {
+      railStep("Train List (" + (config.travelClass || "Class") + ")");
+    } else if (/payment/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
+      railStep(isWalletPaymentMode(config) ? "eWallet Payment" : "UPI Payment");
+    } else if (scope.querySelector('input[placeholder*="Full Name" i], app-passenger')) {
+      railStep("Filling Passengers");
+    }
 
     var classicSearch = globalScope.__TATKAL_SIMULATOR_MODE__ ||
       /^\/nget\/train-search\/?$/i.test(globalScope.location.pathname);
@@ -3771,8 +4057,9 @@
     if (journeyPage) fillJourney(scope, config, selectors, report);
     else if (classicSearch) fillStationsSequentially(scope, config, selectors, report);
     else if (config.boardingStation && !betaPage("train-list")) {
-      // Only the boarding field belongs on a passenger page.
-      fillStationsSequentially(scope, Object.assign({},config,{srcStation:"",dstStation:"",journeyDate:""}), selectors, report);
+      if (!applyBetaBoardingStation(scope, config, selectors, report) && /^\/nget\b/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
+        fillStationsSequentially(scope, Object.assign({}, config, { srcStation: "", dstStation: "", journeyDate: "" }), selectors, report);
+      }
     }
 
     var upgradeNode = preferenceControl(scope, selectors, "auto_upgrade_chk",
@@ -3800,6 +4087,11 @@
     applyPassengerExtras(scope, config, report);
     autoSelectTrainAndClass(scope, config, report);
     applyPaymentSelection(scope, config, report);
+    detectAndReportConfirmedBooking(scope, config);
+
+    if (!journeyPage && !betaPage("train-list")) {
+      notifyVisibleCaptcha(scope, "Review");
+    }
 
     if (!journeyPage && !globalScope.__tatkalStationQueueRunning) {
       maybeTriggerOnLoadSearch(scope, config, selectors);
