@@ -625,6 +625,7 @@ const afSource = fs.readFileSync(__dirname + "/app/src/main/assets/autofill.js",
   payWin.runAutoFill(payCfg, {}, payDoc);
   assert.equal(methodClicks, 2);
   assert.equal(providerClicks, 2);
+  assert.equal(payWin.__railAutofillVer, 2);
 
   console.log("Scheduled trigger, TQ quota gating, non-India modal & payment reset checks passed");
 })();

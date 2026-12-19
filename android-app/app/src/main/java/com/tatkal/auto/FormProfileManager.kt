@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Manages multiple AES-256 encrypted Tatkal booking profiles and the Form Lock PIN.
@@ -25,18 +27,23 @@ class FormProfileManager(context: Context) {
         const val DEFAULT_PROFILE_ID = "profile_default"
 
         fun createDefaultProfilesArray(): JSONArray {
+            val tomorrowIst = Instant.now()
+                .atZone(ZoneId.of("Asia/Kolkata"))
+                .toLocalDate()
+                .plusDays(1)
+                .toString()
             val defaultProfile = JSONObject().apply {
                 put("id", DEFAULT_PROFILE_ID)
-                put("formName", "GWL -> MRA (Tatkal 3A)")
+                put("formName", "My Tatkal Form")
                 put("username", "")
                 put("password", "")
                 put("loginManually", false)
                 put("securityAnswer", "")
-                put("trainNumber", "12155")
-                put("srcStation", "GWALIOR JN. - GWL")
-                put("dstStation", "MORENA - MRA")
+                put("trainNumber", "")
+                put("srcStation", "")
+                put("dstStation", "")
                 put("boardingStation", "")
-                put("journeyDate", "2026-12-20")
+                put("journeyDate", tomorrowIst)
                 put("quota", "TQ")
                 put("travelClass", "3A")
                 put("backupClass", "")
@@ -52,8 +59,8 @@ class FormProfileManager(context: Context) {
                 put("walletPin", "")
                 put("passengers", JSONArray().apply {
                     put(JSONObject().apply {
-                        put("name", "Jitendra Tomar")
-                        put("age", 28)
+                        put("name", "")
+                        put("age", 0)
                         put("optBerth", true)
                         put("gender", "M")
                         put("berth", "LB")

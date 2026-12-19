@@ -206,6 +206,9 @@ class MainActivity : AppCompatActivity() {
     private var lastTrainOverlayClosedAtMs = 0L
     private var scheduledTriggerKeyFired: String = ""
     private var preLoginReminderKeyFired: String = ""
+    private var autofillInjectedGen = -1L
+    private var pendingPnrStatusClick = false
+    private var pnrClickAttempts = 0
     private var keyboardLayoutListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
 
     private val profileIds = mutableListOf<String>()
@@ -746,6 +749,8 @@ class MainActivity : AppCompatActivity() {
             if (saveFormFromUi() && validateBookingFormReady()) {
                 hideKeyboard()
                 scheduledTriggerKeyFired = ""
+                pendingPnrStatusClick = false
+                pnrClickAttempts = 0
                 openLiveBookingWebView(autoRunCaptureHint = false, freshBooking = true)
             }
         }
@@ -1022,8 +1027,22 @@ class MainActivity : AppCompatActivity() {
             reminderIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val showIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val showPending = PendingIntent.getActivity(
+            this,
+            TatkalReminderReceiver.NOTIFICATION_ID + 1,
+            showIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pending)
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (canExact) {
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerEpochMs, showPending), pending)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerEpochMs, pending)
+            }
         }
     }
 
@@ -1445,18 +1464,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupBetaWebTab() {
-        btnOpenIrctcWeb.setOnClickListener { openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL) }
-        btnCheckPnr.setOnClickListener {
+        btnOpenIrctcWeb.setOnClickListener {
+            pendingPnrStatusClick = false
+            pnrClickAttempts = 0
             openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL)
-            clockHandler.postDelayed({
-                webView.evaluateJavascript(
-                    "(function(){var b=document.querySelectorAll('a,button,div');for(var i=0;i<b.length;i++){if(/check\\s*pnr\\s*status/i.test(b[i].textContent||'')){b[i].scrollIntoView({block:'center'});b[i].click();break;}}})();",
-                    null
-                )
-            }, 950L)
+        }
+        btnCheckPnr.setOnClickListener {
+            pendingPnrStatusClick = true
+            pnrClickAttempts = 0
+            openLiveBookingWebView(autoRunCaptureHint = false, overrideUrl = DEFAULT_URL)
         }
         btnSeatAvailability.setOnClickListener { openTrainPicker() }
         btnSavedBookings.setOnClickListener { showSavedBookingsDialog() }
+    }
+
+    private fun tryClickCheckPnrStatus(capturedGen: Long) {
+        if (!pendingPnrStatusClick || capturedGen != webGeneration || !webBookingOverlay.isShown || isFinishing || isDestroyed) return
+        pnrClickAttempts++
+        webView.evaluateJavascript(
+            "(function(){var b=document.querySelectorAll('a,button,[role=\"button\"],div');for(var i=0;i<b.length;i++){var el=b[i];var t=(el.innerText||el.textContent||'').replace(/\\s+/g,' ').trim();if(/^check\\s*pnr\\s*status$/i.test(t)||(/check\\s*pnr\\s*status/i.test(t)&&t.length<40)){el.scrollIntoView({block:'center'});el.click();return 'clicked';}}return 'missing';})();"
+        ) { result ->
+            if (!pendingPnrStatusClick || capturedGen != webGeneration || !webBookingOverlay.isShown || isFinishing || isDestroyed) return@evaluateJavascript
+            if (result == "\"clicked\"") {
+                pendingPnrStatusClick = false
+                pnrClickAttempts = 0
+            } else if (pnrClickAttempts < 16) {
+                clockHandler.postDelayed({ tryClickCheckPnrStatus(capturedGen) }, 450L)
+            } else {
+                pendingPnrStatusClick = false
+            }
+        }
     }
 
     private fun attachOnlineStationAutocomplete(field: AutoCompleteTextView) {
@@ -1880,7 +1917,13 @@ class MainActivity : AppCompatActivity() {
             tvTrainFetchNote.text = "Fetching all online trains & seat availability ($srcCode -> $dstCode)..."
         }
 
-        val liveTrains = fetchConfirmTktTrains(srcCode, dstCode, date, quota)
+        val requestedQuota = quota.trim().uppercase(Locale.US).ifBlank { "GN" }
+        var liveTrains = fetchConfirmTktTrains(srcCode, dstCode, date, requestedQuota)
+        var usedQuota = requestedQuota
+        if (liveTrains.isEmpty() && requestedQuota != "GN") {
+            liveTrains = fetchConfirmTktTrains(srcCode, dstCode, date, "GN")
+            if (liveTrains.isNotEmpty()) usedQuota = "GN"
+        }
         val usedLive = liveTrains.isNotEmpty()
         val fetched = if (usedLive) liveTrains else fetchErailTrains(srcCode, dstCode, date)
         runOnUiThread {
@@ -1888,7 +1931,7 @@ class MainActivity : AppCompatActivity() {
             if (fetched.isNotEmpty()) {
                 btnRetryTrainSearch.visibility = View.GONE
                 tvTrainFetchNote.text = if (usedLive) {
-                    "Live · ${fetched.size} trains ($srcCode -> $dstCode · $quota) · Tap class"
+                    "Live · ${fetched.size} trains ($srcCode -> $dstCode · $usedQuota) · Tap class"
                 } else {
                     "Online · ${fetched.size} trains ($srcCode -> $dstCode) · Tap class"
                 }
@@ -1911,7 +1954,8 @@ class MainActivity : AppCompatActivity() {
             val doj = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.US))
             val encSrc = URLEncoder.encode(srcCode.trim(), "UTF-8")
             val encDst = URLEncoder.encode(dstCode.trim(), "UTF-8")
-            val urlStr = "https://cttrainsapi.confirmtkt.com/api/v1/trains/search?sourceStationCode=$encSrc&destinationStationCode=$encDst&addAvailability=true&dateOfJourney=$doj&quota=GN"
+            val encQuota = URLEncoder.encode(quota.trim().uppercase(Locale.US).ifBlank { "GN" }, "UTF-8")
+            val urlStr = "https://cttrainsapi.confirmtkt.com/api/v1/trains/search?sourceStationCode=$encSrc&destinationStationCode=$encDst&addAvailability=true&dateOfJourney=$doj&quota=$encQuota"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7000
                 readTimeout = 7000
@@ -2313,12 +2357,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetWebSessionAndReload(targetUrl: String) {
         tvLiveWebStep.text = "Step: Resetting Session..."
+        autofillInjectedGen = -1L
         val cookieManager = android.webkit.CookieManager.getInstance()
         android.webkit.WebStorage.getInstance().deleteAllData()
         cookieManager.removeAllCookies {
             cookieManager.flush()
             clockHandler.postDelayed({
                 if (webBookingOverlay.isShown) {
+                    autofillInjectedGen = -1L
                     webView.clearCache(true)
                     webView.clearHistory()
                     loadWebViewUrl(targetUrl)
@@ -2521,6 +2567,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 webGeneration++
+                autofillInjectedGen = -1L
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -2553,6 +2600,9 @@ class MainActivity : AppCompatActivity() {
                         return@evaluateJavascript
                     }
                     serverLoadRetryCount = 0
+                    if (pendingPnrStatusClick) {
+                        tryClickCheckPnrStatus(capturedGen)
+                    }
                     if (!isWebAutoFillPaused && appPrefs.getBoolean(KEY_AUTOFILL_ENABLED, true)) {
                         scheduleAutoFill(750L)
                         scheduleAutoFill(1850L)
@@ -2761,15 +2811,28 @@ class MainActivity : AppCompatActivity() {
         webView.evaluateJavascript(jsCall, null)
     }
 
-    private fun triggerWebViewAvailabilityClick() {
+    private fun triggerWebViewAvailabilityClick(forceReinject: Boolean = false) {
+        val savedSelectorsJson = selectorManager.getSelectorsJson()
+        val quotedSelectors = JSONObject.quote(savedSelectorsJson)
+        val capturedGen = webGeneration
+        if (!forceReinject && autofillInjectedGen == capturedGen) {
+            val fastCall = "(function(){if(window.__railAutofillVer===2&&typeof window.triggerAvailabilityClick==='function'){window.triggerAvailabilityClick($quotedSelectors);return 'ok';}return 'missing';})();"
+            webView.evaluateJavascript(fastCall) { res ->
+                if (res == "\"missing\"" && capturedGen == webGeneration && webBookingOverlay.isShown) {
+                    autofillInjectedGen = -1L
+                    triggerWebViewAvailabilityClick(forceReinject = true)
+                }
+            }
+            return
+        }
         val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
             cachedAutoFillJs = it
         }
-        val savedSelectorsJson = selectorManager.getSelectorsJson()
+        autofillInjectedGen = capturedGen
         val jsCall = buildString {
             append(autofillScript)
             append("\nif (typeof window.triggerAvailabilityClick === 'function') { ")
-            append("window.triggerAvailabilityClick(${JSONObject.quote(savedSelectorsJson)}); }")
+            append("window.triggerAvailabilityClick($quotedSelectors); }")
         }
         webView.evaluateJavascript(jsCall, null)
     }
@@ -2783,6 +2846,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun closeBookingOverlay() {
         webGeneration++
+        autofillInjectedGen = -1L
+        pendingPnrStatusClick = false
+        pnrClickAttempts = 0
         webView.evaluateJavascript("window.__tatkalManualPaused = true; if (window.__tatkalStopJourney) window.__tatkalStopJourney();", null)
         webBookingOverlay.visibility = View.GONE
         updateKeepScreenOn(false)
@@ -2817,18 +2883,40 @@ class MainActivity : AppCompatActivity() {
         return !now.isBefore(windowStart) && now.isBefore(triggerTime)
     }
 
-    private fun injectAndRunAutoFill() {
+    private fun injectAndRunAutoFill(forceReinject: Boolean = false) {
         if (isWebAutoFillPaused || !webBookingOverlay.isShown || isFinishing || isDestroyed) return
         val origin = android.net.Uri.parse(webView.url ?: return)
         if (origin.scheme != "https" || origin.host != "www.irctc.co.in" || origin.port !in listOf(-1, 443)) return
-        val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
-            cachedAutoFillJs = it
-        }
         val profile = formProfileManager.getActiveProfile()
         val userConfigJson = JSONObject(profile.toString()).apply {
             put("waitForScheduledTrigger", isWaitingForScheduledTrigger(profile))
         }.toString()
         val savedSelectorsJson = selectorManager.getSelectorsJson()
+        val capturedGen = webGeneration
+        val quotedConfig = JSONObject.quote(userConfigJson)
+        val quotedSelectors = JSONObject.quote(savedSelectorsJson)
+
+        if (!forceReinject && autofillInjectedGen == capturedGen) {
+            val fastCall = buildString {
+                append("(function(){if(window.location.origin!=='https://www.irctc.co.in')return 'skip';")
+                append("window.__tatkalManualPaused=").append(isWebAutoFillPaused).append(";")
+                append("if(window.__railAutofillVer===2&&typeof window.runAutoFill==='function'){")
+                append("window.runAutoFill(").append(quotedConfig).append(",").append(quotedSelectors).append(");return 'ok';}")
+                append("return 'missing';})();")
+            }
+            webView.evaluateJavascript(fastCall) { res ->
+                if (res == "\"missing\"" && capturedGen == webGeneration && !isWebAutoFillPaused && webBookingOverlay.isShown) {
+                    autofillInjectedGen = -1L
+                    injectAndRunAutoFill(forceReinject = true)
+                }
+            }
+            return
+        }
+
+        val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
+            cachedAutoFillJs = it
+        }
+        autofillInjectedGen = capturedGen
 
         val jsCall = buildString {
             append("if (window.location.origin === 'https://www.irctc.co.in') {\n")
@@ -2839,9 +2927,9 @@ class MainActivity : AppCompatActivity() {
             append("\n")
             append("if (typeof window.runAutoFill === 'function') { ")
             append("window.runAutoFill(")
-            append(JSONObject.quote(userConfigJson))
+            append(quotedConfig)
             append(", ")
-            append(JSONObject.quote(savedSelectorsJson))
+            append(quotedSelectors)
             append("); } }\n//# sourceURL=rail-autofill.js")
         }
 

@@ -1050,68 +1050,6 @@
     }
   }
 
-  function setClassicAutocompleteInput(target, valueStr, onDone) {
-    var doc = target.ownerDocument || document;
-    if (isUserLockedNode(target) || wasStationOverlayRecentlyTouched()) {
-      if (onDone) onDone(false);
-      return false;
-    }
-
-    var stationCode = extractStationCode(valueStr);
-    if (!stationCode) {
-      if (globalScope.__TATKAL_SIMULATOR_MODE__) {
-        setNativeInputValue(target, valueStr);
-        if (onDone) onDone(true);
-        return true;
-      }
-      if (onDone) onDone(false);
-      return false;
-    }
-
-    var currentUpper = (target.value || "").toUpperCase();
-    if (new RegExp("\\b" + stationCode + "\\b").test(currentUpper)) {
-      if (onDone) onDone(false);
-      return false;
-    }
-
-    if (target.getAttribute("data-tatkal-ac-done") === stationCode) {
-      if (onDone) onDone(false);
-      return false;
-    }
-
-    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
-      target.setAttribute("data-tatkal-ac-done", stationCode);
-      setNativeInputValue(target, valueStr);
-      if (onDone) onDone(true);
-      return true;
-    }
-
-    target.setAttribute("data-tatkal-ac-done", stationCode);
-    try { target.focus(); } catch (_err) {}
-    setNativeInputValue(target, stationCode);
-
-    scheduleStationTimer(function () {
-      if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched() || isUserLockedNode(target)) {
-        if (onDone) onDone(false);
-        return;
-      }
-      var clicked = clickExactStationOption(doc, stationCode);
-      if (!clicked) {
-        scheduleStationTimer(function () {
-          var retryClicked = false;
-          if (!globalScope.__tatkalManualPaused && !wasStationOverlayRecentlyTouched()) {
-            retryClicked = clickExactStationOption(doc, stationCode);
-          }
-          if (onDone) onDone(retryClicked);
-        }, 300);
-      } else {
-        if (onDone) onDone(true);
-      }
-    }, 520);
-
-    return true;
-  }
-
   function hasInvalidStationAlert(doc, taskKey) {
     var bodyTxt = (doc.body && (doc.body.innerText || doc.body.textContent)) || "";
     if (taskKey === "src_station") {
@@ -1534,228 +1472,6 @@
     }
     if (!calendar()) dateCard.click();
     scheduleStationTimer(function () { pick(0); }, 340);
-  }
-
-  function fillLegacyDateCard(scope, rawJourneyDate, report, onDone) {
-    if (globalScope.__TATKAL_SIMULATOR_MODE__ || !rawJourneyDate) {
-      if (onDone) onDone(false);
-      return;
-    }
-    var match = String(rawJourneyDate).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!match) {
-      if (onDone) onDone(false);
-      return;
-    }
-
-    var year = match[1];
-    var monthIdx = parseInt(match[2], 10) - 1;
-    var dayNum = parseInt(match[3], 10);
-    var monthShort = MONTH_NAMES_SHORT[monthIdx] || "";
-    var monthFull = MONTH_NAMES_FULL[monthIdx] || monthShort;
-
-    var dateCard = findBetaFieldCard(scope, /^date\b/i, /from|to|quota|concession/i, []);
-    if (!dateCard || isUserLockedNode(dateCard)) {
-      if (onDone) onDone(false);
-      return;
-    }
-
-    var txt = (dateCard.innerText || dateCard.textContent || "").toLowerCase();
-    var alreadyMatched = new RegExp("\\b0?" + dayNum + "\\s+" + monthShort + "\\s+" + year + "\\b", "i").test(txt);
-    if (alreadyMatched) {
-      if (onDone) onDone(false);
-      return;
-    }
-
-    var lastAttemptTs = Number(dateCard.getAttribute("data-tatkal-date-ts") || "0");
-    if (dateCard.getAttribute("data-tatkal-date-done") === rawJourneyDate && Date.now() - lastAttemptTs < 4000) {
-      if (onDone) onDone(false);
-      return;
-    }
-    dateCard.setAttribute("data-tatkal-date-done", rawJourneyDate);
-    dateCard.setAttribute("data-tatkal-date-ts", String(Date.now()));
-
-    dateCard.click();
-    var doc = dateCard.ownerDocument || document;
-
-    var tryPickDayInCalendar = function (monthAdvanceCount) {
-      if (globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched()) {
-        if (onDone) onDone(false);
-        return;
-      }
-
-      var containers = doc.querySelectorAll('[role="dialog"], .cdk-overlay-pane, [class*="calendar"], [class*="date-picker"], [class*="datepicker"], .modal');
-      var calScope = null;
-      for (var cIdx = 0; cIdx < containers.length; cIdx++) {
-        if (isVisible(containers[cIdx]) && /\b(mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b/i.test(containers[cIdx].textContent || "")) {
-          calScope = containers[cIdx];
-          break;
-        }
-      }
-      if (!calScope) {
-        if (monthAdvanceCount === 0) {
-          scheduleStationTimer(function () { tryPickDayInCalendar(1); }, 320);
-          return;
-        }
-        dateCard.removeAttribute("data-tatkal-date-done");
-        if (onDone) onDone(false);
-        return;
-      }
-
-      // Check if a different single month is currently displayed and needs Next Month click
-      var calTextLower = (calScope.innerText || calScope.textContent || "").toLowerCase();
-      var targetHeaderRegex = new RegExp("(" + monthFull + "|" + monthShort + ")\\s*" + year, "i");
-      var otherMonthHeader = calScope.querySelector("h1, h2, h3, h4, [class*='month'], [class*='header']");
-      var headerText = otherMonthHeader ? (otherMonthHeader.textContent || "").toLowerCase() : "";
-      if (headerText && !targetHeaderRegex.test(headerText) && !targetHeaderRegex.test(calTextLower) && monthAdvanceCount < 3) {
-        var nextBtn = calScope.querySelector("button[aria-label*='next' i], button[title*='next' i]");
-        if (!nextBtn) {
-          var navBtns = calScope.querySelectorAll("button");
-          for (var nb = navBtns.length - 1; nb >= 0; nb--) {
-            var nTxt = (navBtns[nb].textContent || "").trim();
-            if (/^(>|›|»|next)$/.test(nTxt.toLowerCase()) && isVisible(navBtns[nb])) {
-              nextBtn = navBtns[nb];
-              break;
-            }
-          }
-        }
-        if (nextBtn) {
-          nextBtn.click();
-          scheduleStationTimer(function () { tryPickDayInCalendar(monthAdvanceCount + 1); }, 260);
-          return;
-        }
-      }
-
-      var cells = calScope.querySelectorAll("button, td, [role='gridcell'], div[tabindex], div.cursor-pointer");
-      if (cells.length === 0) {
-        cells = calScope.querySelectorAll("div, span");
-      }
-
-      var clicked = false;
-      for (var i = 0; i < cells.length; i++) {
-        var c = cells[i];
-        if (!isVisible(c) || c.disabled) continue;
-        var cls = (c.className && typeof c.className === "string") ? c.className : "";
-        if (/disabled|opacity-|pointer-events-none|cursor-not-allowed|text-gray-3|text-slate-3|line-through/i.test(cls)) continue;
-        try {
-          if (window.getComputedStyle(c).pointerEvents === "none") continue;
-        } catch (_err) {}
-
-        var cTxt = (c.textContent || "").replace(/\s+/g, " ").trim();
-        if (cTxt === String(dayNum)) {
-          c.click();
-          clicked = true;
-          report.clickedActions.push("beta_date:" + rawJourneyDate);
-          break;
-        }
-      }
-
-      if (!clicked) {
-        dateCard.removeAttribute("data-tatkal-date-done");
-      }
-      scheduleStationTimer(function () {
-        if (onDone) onDone(clicked);
-      }, 280);
-    };
-
-    scheduleStationTimer(function () {
-      tryPickDayInCalendar(0);
-    }, 340);
-  }
-
-  function fillStationsSequentially(scope, config, selectors, report) {
-    var tasks = [
-      { key: "src_station", value: config.srcStation, labelRegex: /^from\b/i, oppRegex: /\bto\b|destination/i },
-      { key: "dst_station", value: config.dstStation, labelRegex: /^to\b/i, oppRegex: /\bfrom\b|origin/i },
-      { key: "beta_date", value: config.journeyDate },
-      { key: "boarding_station", value: config.boardingStation, labelRegex: /^boarding\b/i, oppRegex: null }
-    ];
-
-    var claimedNodes = [];
-
-    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
-      for (var s = 0; s < tasks.length; s++) {
-        var t = tasks[s];
-        if (!t.value || t.key === "beta_date") {
-          report.skippedKeys.push(t.key);
-          continue;
-        }
-        var simNode = resolveField(scope, selectors, t.key, claimedNodes);
-        if (simNode) {
-          claimedNodes.push(simNode);
-          var simInput = simNode.tagName.toLowerCase() === "p-autocomplete" ? simNode.querySelector("input") : simNode;
-          if (simInput && setClassicAutocompleteInput(simInput, String(t.value))) {
-            report.filledFields.push(t.key);
-          } else {
-            report.skippedKeys.push(t.key);
-          }
-        } else {
-          report.skippedKeys.push(t.key);
-        }
-      }
-      return;
-    }
-
-    if (globalScope.__tatkalStationQueueRunning || wasStationOverlayRecentlyTouched()) return;
-    globalScope.__tatkalStationQueueRunning = true;
-
-    var idx = 0;
-    function processNext() {
-      if (idx >= tasks.length || globalScope.__tatkalManualPaused || wasStationOverlayRecentlyTouched()) {
-        globalScope.__tatkalStationQueueRunning = false;
-        maybeTriggerOnLoadSearch(scope, config, selectors);
-        return;
-      }
-
-      var item = tasks[idx++];
-      if (!item.value) {
-        processNext();
-        return;
-      }
-
-      if (item.key === "beta_date") {
-        var existingDateNode = resolveField(scope, selectors, "journey_date");
-        if (existingDateNode && existingDateNode.tagName && existingDateNode.tagName.toLowerCase() === "input") {
-          processNext();
-          return;
-        }
-        fillLegacyDateCard(scope, item.value, report, function () {
-          scheduleStationTimer(processNext, 260);
-        });
-        return;
-      }
-
-      var valStr = String(item.value);
-      var node = resolveField(scope, selectors, item.key, claimedNodes);
-      var inputNode = null;
-      if (node) {
-        inputNode = node.tagName.toLowerCase() === "p-autocomplete" ? node.querySelector("input") : node;
-      }
-
-      if (inputNode && inputNode.tagName && inputNode.tagName.toLowerCase() === "input") {
-        claimedNodes.push(node);
-        if (inputNode !== node) claimedNodes.push(inputNode);
-        var started = setClassicAutocompleteInput(inputNode, valStr, function () {
-          scheduleStationTimer(processNext, 260);
-        });
-        if (!started) {
-          processNext();
-        }
-        return;
-      }
-
-      var betaCard = findBetaFieldCard(scope, item.labelRegex, item.oppRegex, claimedNodes);
-      if (betaCard) {
-        claimedNodes.push(betaCard);
-        fillBetaStationCard(betaCard, valStr, item.key, config, function () {
-          scheduleStationTimer(processNext, 340);
-        });
-        return;
-      }
-
-      processNext();
-    }
-
-    processNext();
   }
 
   function quotaCardMatches(card, quotaCode) {
@@ -4243,15 +3959,8 @@
       railStep("Filling Passengers");
     }
 
-    var classicSearch = globalScope.__TATKAL_SIMULATOR_MODE__ ||
-      /^\/nget\/train-search\/?$/i.test(globalScope.location.pathname);
-    var dateNode = classicSearch ? resolveField(scope, selectors, "journey_date") : null;
-    if (dateNode && identityField(dateNode)) dateNode = null;
-    var formattedJourneyDate = formatDateForInput(config.journeyDate, dateNode);
-
     var scalarMappings = [
       { key: "security_ans", value: config.securityAnswer },
-      { key: "journey_date", value: formattedJourneyDate },
       { key: "train_no", value: config.trainNumber },
       { key: "quota_select", value: config.quota },
       { key: "class_select", value: config.travelClass },
@@ -4260,23 +3969,15 @@
       { key: "upi_vpa", value: config.upiVpa }
     ];
 
-    if (globalScope.__TATKAL_SIMULATOR_MODE__) {
-      scalarMappings.unshift(
-        { key: "login_user", value: config.loginManually ? "" : config.username },
-        { key: "login_pass", value: config.loginManually ? "" : config.password }
-      );
-    }
-
     for (var i = 0; i < scalarMappings.length; i++) {
       var item = scalarMappings[i];
-      if (item.key === "journey_date" && !classicSearch) continue;
       if (journeyPage && item.key === "quota_select" && globalScope.__railManualFields && globalScope.__railManualFields.quota) continue;
       if (item.value === undefined || item.value === null || item.value === "") {
         report.skippedKeys.push(item.key);
         continue;
       }
 
-      var node = item.key === "journey_date" ? dateNode : resolveField(scope, selectors, item.key);
+      var node = resolveField(scope, selectors, item.key);
       if (node && setInputValue(node, item.value, item.key)) {
         report.filledFields.push(item.key);
       } else {
@@ -4294,12 +3995,9 @@
     railTrace("fields","done");
     var boardingBusy = false;
     if (journeyPage) fillJourney(scope, config, selectors, report);
-    else if (classicSearch) fillStationsSequentially(scope, config, selectors, report);
     else if (config.boardingStation && !betaPage("train-list")) {
       if (applyBetaBoardingStation(scope, config, selectors, report)) {
         boardingBusy = true;
-      } else if (/^\/nget\b/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
-        fillStationsSequentially(scope, Object.assign({}, config, { srcStation: "", dstStation: "", journeyDate: "" }), selectors, report);
       }
     }
 
@@ -4589,6 +4287,7 @@
     globalScope.__railJourney = null;
     globalScope.__railPendingSearch = null;
   };
+  globalScope.__railAutofillVer = 2;
   globalScope.runAutoFill = runAutoFill;
   globalScope.triggerAvailabilityClick = triggerAvailabilityClick;
 })(typeof window !== "undefined" ? window : globalThis);
