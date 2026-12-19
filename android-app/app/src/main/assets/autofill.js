@@ -1497,8 +1497,9 @@
       return false;
     }
     if (betaPage("train-search")) {
-      var qCard = config.quota ? findBetaFieldCard(scope, /^quota\b/i, /from|to|date|concession/i, []) : null;
-      var quotaReady = !config.quota || !qCard || quotaCardMatches(qCard, config.quota);
+      var activeQuota = globalScope.__railOverrideQuota || config.quota;
+      var qCard = activeQuota ? findBetaFieldCard(scope, /^quota\b/i, /from|to|date|concession/i, []) : null;
+      var quotaReady = !activeQuota || !qCard || quotaCardMatches(qCard, activeQuota);
       return !loginOverlay(scope) && !wasStationOverlayRecentlyTouched() &&
         quotaReady &&
         stationMatches(findBetaFieldCard(scope,/^from\b/i,null,[]),srcCode) &&
@@ -1823,7 +1824,8 @@
     if (errorNode) {
       var sig = errorText.toLowerCase().slice(0, 100);
       var now = Date.now();
-      if (retryState.count >= 6) return false;
+      var maxPopupRetries = Math.max(5, Math.min(12, Number(config && config.maxRetries) || 6));
+      if (retryState.count >= maxPopupRetries) return false;
       if (now - retryState.lastAt < 2200 || (retryState.lastSig === sig && now - retryState.lastAt < 4500)) {
         return true;
       }
@@ -2325,10 +2327,11 @@
 
   function selectListedClass(scope, config, report) {
     railTrace("train","check");
-    var train = String(config.trainNumber || "").trim();
+    var primaryTrain = String(config.trainNumber || "").trim();
+    var backupTrain = String(config.backupTrainNumber || "").trim();
     var primaryCls = String(config.travelClass || "").trim().toUpperCase();
     var backupCls = String(config.backupClass || "").trim().toUpperCase();
-    if (!/^\d{4,5}$/.test(train) || !/^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(primaryCls) ||
+    if (!/^\d{4,5}$/.test(primaryTrain) || !/^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(primaryCls) ||
         globalScope.__tatkalManualPaused || config.availabilityMode === "MANUAL") {
       railTrace("train", globalScope.__tatkalManualPaused || config.availabilityMode === "MANUAL" ? "manual" : "invalid_config");
       return;
@@ -2336,6 +2339,7 @@
     var buttons = Array.from(scope.querySelectorAll('button,[role="button"],a')).filter(function (node) {
       return isVisible(node) && !node.disabled && node.getAttribute("aria-disabled") !== "true";
     });
+    var train = primaryTrain;
     function trainPanel(node) { return matchingTrainPanel(node, scope, train); }
     function label(node) { return (node.innerText || node.textContent || "").trim(); }
     var href = globalScope.location.href;
@@ -2591,19 +2595,66 @@
       return "done";
     }
 
-    var primaryStatus = attemptClassSelection(primaryCls, false);
+    function runForTrain(targetTrainNo, isBackupTrain) {
+      train = targetTrainNo;
+      if (isBackupTrain) railStep("Backup Train " + targetTrainNo);
+      var pStatus = attemptClassSelection(primaryCls, false);
+      if (pStatus === "book_clicked" || pStatus === "chip_clicked" || pStatus === "avail_clicked" || pStatus === "waiting") {
+        if (isBackupTrain && report && report.clickedActions) {
+          report.clickedActions.push("backup_train:" + targetTrainNo + "_" + primaryCls);
+        }
+        return pStatus;
+      }
+      if ((pStatus === "unconfirmed" || pStatus === "missing") &&
+          backupCls && backupCls !== primaryCls && /^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(backupCls)) {
+        railStep(isBackupTrain ? "Backup " + targetTrainNo + " " + backupCls : "Backup Class " + backupCls);
+        var bStatus = attemptClassSelection(backupCls, true);
+        if (bStatus === "book_clicked" || bStatus === "chip_clicked" || bStatus === "avail_clicked") {
+          report.clickedActions.push((isBackupTrain ? "backup_train:" : "backup_class:") + targetTrainNo + "_" + backupCls);
+          return bStatus;
+        }
+        if (bStatus === "waiting") return bStatus;
+        return bStatus === "unconfirmed" || pStatus === "unconfirmed" ? "unconfirmed" : bStatus;
+      }
+      return pStatus;
+    }
+
+    var primaryStatus = runForTrain(primaryTrain, false);
+    if (primaryStatus === "book_clicked" || primaryStatus === "chip_clicked" || primaryStatus === "avail_clicked" || primaryStatus === "waiting") {
+      return;
+    }
+
+    var finalStatus = primaryStatus;
     if ((primaryStatus === "unconfirmed" || primaryStatus === "missing") &&
-        backupCls && backupCls !== primaryCls && /^(SL|[123]A|3E|2S|CC|EC|EA)$/.test(backupCls)) {
-      railStep("Backup Class " + backupCls);
-      var backupStatus = attemptClassSelection(backupCls, true);
-      if (backupStatus === "book_clicked" || backupStatus === "chip_clicked" || backupStatus === "avail_clicked") {
-        report.clickedActions.push("backup_class:" + train + "_" + backupCls);
+        /^\d{4,5}$/.test(backupTrain) && backupTrain !== primaryTrain) {
+      finalStatus = runForTrain(backupTrain, true);
+      if (finalStatus === "book_clicked" || finalStatus === "chip_clicked" || finalStatus === "avail_clicked" || finalStatus === "waiting") {
         return;
       }
     }
 
+    var effectiveQuota = String(globalScope.__railOverrideQuota || config.quota || "").toUpperCase();
+    if (finalStatus === "unconfirmed" && config.fallbackToPt === true &&
+        effectiveQuota === "TQ" && !globalScope.__railPtFallbackTried) {
+      globalScope.__railPtFallbackTried = true;
+      globalScope.__railOverrideQuota = "PT";
+      railStep("TQ Full → Trying PT");
+      var qCard = findBetaFieldCard(scope, /^quota\b/i, /from|to|date|concession/i, []);
+      if (qCard && setPrimeDropdownValue(qCard, "PT", "quota_select")) {
+        globalScope.__railAvailChecked = {};
+        globalScope.__railChipClicked = {};
+        globalScope.__railPrimaryFailedKey = null;
+        globalScope.__railAvailability = null;
+        globalScope.__railClass = null;
+        globalScope.__railClassChip = null;
+        if (report && report.clickedActions) report.clickedActions.push("fallback_quota:PT");
+        return;
+      }
+    }
+
+    train = primaryTrain;
     var fallbackBtn = buttons.find(function (btn) { return Boolean(trainPanel(btn)); });
-    var fallbackPanel = fallbackBtn ? trainPanel(fallbackBtn) : findBetaMatchedTrainCard(scope, train);
+    var fallbackPanel = fallbackBtn ? trainPanel(fallbackBtn) : findBetaMatchedTrainCard(scope, primaryTrain);
     var hasPanelChips = fallbackPanel && Array.from(fallbackPanel.querySelectorAll('button,[role="button"],a')).some(function (chip) {
       return Boolean(extractBetaClassCode(label(chip)));
     });
@@ -3265,6 +3316,22 @@
       payFlow = globalScope.__railPayFlow = { key: flowKey, methodDone: false, providerDone: false };
     }
 
+    function scrollPayActionIntoView() {
+      if (payFlow.scrolledToPay) return;
+      var actionBtns = Array.from(payRoot.querySelectorAll("button, [role='button'], input[type='submit'], input[type='button']"));
+      var targetBtn = actionBtns.find(function (b) {
+        if (!isVisible(b) || b.disabled) return false;
+        if (b.closest && b.closest("header, nav, app-login")) return false;
+        var t = (b.innerText || b.textContent || b.value || "").replace(/\s+/g, " ").trim().toLowerCase();
+        return /^(?:verify(?:\s*&\s*pay)?|pay\s*(?:&?\s*book|now|\d.*)?|proceed(?:\s*to\s*pay)?|continue(?:\s*to\s*pay)?)$/.test(t);
+      });
+      if (targetBtn && typeof targetBtn.scrollIntoView === "function") {
+        payFlow.scrolledToPay = true;
+        try { targetBtn.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_err) {}
+        if (report && report.clickedActions) report.clickedActions.push("focus_pay_action");
+      }
+    }
+
     if (wantWallet) {
       if (!payFlow.methodDone) {
         var cats = Array.from(payRoot.querySelectorAll('.bank-type, [role="tab"], button, [role="button"], div.cursor-pointer, label'));
@@ -3313,6 +3380,7 @@
           report.filledFields.push("wallet_txn_pin");
         }
       }
+      if (payFlow.providerDone) scrollPayActionIntoView();
       return;
     }
 
@@ -3351,6 +3419,7 @@
         if (picked) break;
       }
     }
+    if (payFlow.providerDone || payFlow.methodDone) scrollPayActionIntoView();
   }
 
   function clickAddPassengerButton(scope, selectors) {
@@ -3870,7 +3939,12 @@
         globalScope.__railDifferentTrain = false;
         globalScope.__railManualClass = "";
         globalScope.__tatkalLastStationTouchAt = 0;
+        var isProfileChange = globalScope.__railConfigKey !== key;
         globalScope.__railConfigKey = key;
+        if (isProfileChange) {
+          globalScope.__railPtFallbackTried = false;
+          globalScope.__railOverrideQuota = "";
+        }
         globalScope.__railPendingSearch = null;
         cancelPendingStationQueue();
         globalScope.__railJourney = null;
@@ -3959,10 +4033,11 @@
       railStep("Filling Passengers");
     }
 
+    var effectiveQuotaVal = globalScope.__railOverrideQuota || config.quota;
     var scalarMappings = [
       { key: "security_ans", value: config.securityAnswer },
       { key: "train_no", value: config.trainNumber },
-      { key: "quota_select", value: config.quota },
+      { key: "quota_select", value: effectiveQuotaVal },
       { key: "class_select", value: config.travelClass },
       { key: "gst_number", value: config.gstin },
       { key: "payment_method", value: config.upiApp || config.paymentMode },

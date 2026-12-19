@@ -630,3 +630,133 @@ const afSource = fs.readFileSync(__dirname + "/app/src/main/assets/autofill.js",
   console.log("Scheduled trigger, TQ quota gating, non-India modal & payment reset checks passed");
 })();
 
+// 5. Backup train fallback, TQ->PT fallback opt-in & payment action scroll focus
+(function testBackupTrainPtFallbackAndPayScroll() {
+  const mkNode = (tag, extra = {}) => {
+    const node = {
+      nodeType: 1,
+      disabled: false,
+      tagName: tag,
+      style: {},
+      className: "",
+      children: [],
+      attributes: {},
+      getAttribute: (k) => node.attributes[k] ?? null,
+      setAttribute: (k, v) => { node.attributes[k] = String(v); },
+      removeAttribute: (k) => { delete node.attributes[k]; },
+      getBoundingClientRect: () => ({ top: 10, left: 10, width: 120, height: 40 }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      closest: () => null,
+      scrollIntoView: () => {},
+      click: () => {},
+      ...extra,
+    };
+    return node;
+  };
+
+  // 5a. Primary train 12155 is WL -> automatically clicks Book Now on backupTrainNumber 12919
+  let primaryBookClicks = 0;
+  let backupBookClicks = 0;
+  const primaryBookBtn = mkNode("BUTTON", {
+    innerText: "Book Now",
+    textContent: "Book Now",
+    click: () => { primaryBookClicks++; },
+  });
+  const primaryTile = mkNode("DIV", { innerText: "3A WL 12", textContent: "3A WL 12" });
+  const primaryPanel = mkNode("DIV", { innerText: "12155 Express 3A WL 12", textContent: "12155 Express 3A WL 12" });
+  primaryBookBtn.parentElement = primaryTile;
+  primaryTile.parentElement = primaryPanel;
+  primaryPanel.parentElement = mkNode("BODY");
+
+  const backupBookBtn = mkNode("BUTTON", {
+    innerText: "Book Now",
+    textContent: "Book Now",
+    click: () => { backupBookClicks++; },
+  });
+  const backupTile = mkNode("DIV", { innerText: "3A AVL 24", textContent: "3A AVL 24" });
+  const backupPanel = mkNode("DIV", { innerText: "12919 Malwa 3A AVL 24", textContent: "12919 Malwa 3A AVL 24" });
+  backupBookBtn.parentElement = backupTile;
+  backupTile.parentElement = backupPanel;
+  backupPanel.parentElement = primaryPanel.parentElement;
+
+  const listDoc = {
+    body: primaryPanel.parentElement,
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("button") ? [primaryBookBtn, backupBookBtn] : []),
+  };
+  const win = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/train-list", href: "https://www.irctc.co.in/eticket/train-list?b=1" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, {
+    window: win,
+    document: listDoc,
+    location: win.location,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  });
+  win.runAutoFill({
+    id: "p_bt",
+    trainNumber: "12155",
+    backupTrainNumber: "12919",
+    travelClass: "3A",
+    quota: "TQ",
+    fallbackToPt: false,
+    bookOnlyConfirm: true,
+    journeyDate: "2026-12-20",
+    srcStation: "GWL",
+    dstStation: "BPL",
+    loginManually: true,
+  }, {}, listDoc);
+  assert.equal(primaryBookClicks, 0);
+  assert.equal(backupBookClicks, 1);
+
+  // 5b. TQ->PT fallback only triggers when fallbackToPt === true
+  const ptDoc = {
+    body: primaryPanel.parentElement,
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("button") ? [primaryBookBtn] : []),
+  };
+  const winNoPt = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/train-list", href: "https://www.irctc.co.in/eticket/train-list?b=2" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, { window: winNoPt, document: ptDoc, location: winNoPt.location, setTimeout: () => 0, clearTimeout: () => {} });
+  winNoPt.runAutoFill({ id: "p_pt0", trainNumber: "12155", travelClass: "3A", quota: "TQ", fallbackToPt: false, bookOnlyConfirm: true, srcStation: "GWL", dstStation: "BPL", loginManually: true }, {}, ptDoc);
+  assert.equal(Boolean(winNoPt.__railPtFallbackTried), false);
+
+  const winWithPt = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/train-list", href: "https://www.irctc.co.in/eticket/train-list?b=3" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, { window: winWithPt, document: ptDoc, location: winWithPt.location, setTimeout: () => 0, clearTimeout: () => {} });
+  winWithPt.runAutoFill({ id: "p_pt1", trainNumber: "12155", travelClass: "3A", quota: "TQ", fallbackToPt: true, bookOnlyConfirm: true, srcStation: "GWL", dstStation: "BPL", loginManually: true }, {}, ptDoc);
+  assert.equal(winWithPt.__railPtFallbackTried, true);
+  assert.equal(winWithPt.__railOverrideQuota, "PT");
+
+  // 5c. Payment page scrolls final Verify & Pay button into view once
+  let payScrolls = 0;
+  const payCat = mkNode("BUTTON", { innerText: "BHIM UPI", textContent: "BHIM UPI" });
+  const verifyPayBtn = mkNode("BUTTON", {
+    innerText: "Verify & Pay",
+    textContent: "Verify & Pay",
+    scrollIntoView: () => { payScrolls++; },
+  });
+  const payRoot = mkNode("APP-PAYMENT-OPTIONS", {
+    querySelectorAll: (sel) => (sel.includes("bank-type") ? [payCat] : sel.includes("input") ? [verifyPayBtn] : []),
+  });
+  const payDoc = { body: mkNode("BODY"), querySelector: (s) => (s === "app-payment-options" ? payRoot : null), querySelectorAll: () => [] };
+  const winPay = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/payment", href: "https://www.irctc.co.in/eticket/payment?s=1" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, { window: winPay, document: payDoc, location: winPay.location, setTimeout: () => 0, clearTimeout: () => {} });
+  const pCfg = { id: "p_ps", paymentMode: "UPI", upiApp: "PAYTM", passengers: [] };
+  winPay.runAutoFill(pCfg, {}, payDoc);
+  winPay.runAutoFill(pCfg, {}, payDoc);
+  assert.equal(payScrolls, 1);
+
+  console.log("Backup train, TQ->PT fallback & payment scroll checks passed");
+})();
+

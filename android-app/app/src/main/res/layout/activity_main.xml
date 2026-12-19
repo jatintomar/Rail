@@ -633,6 +633,17 @@
                                 android:layout_marginTop="4dp"
                                 android:background="@drawable/bg_dark_input" />
 
+                            <CheckBox
+                                android:id="@+id/cbFallbackToPt"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:buttonTint="#8B5CF6"
+                                android:checked="false"
+                                android:text="If TQ full/WL, try Premium Tatkal (PT) · Dynamic fare"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
@@ -674,6 +685,30 @@
                                     android:padding="10dp"
                                     android:src="@drawable/ic_search" />
                             </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:text="Backup Train No (Optional — If Primary WL/Full)"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+
+                            <EditText
+                                android:id="@+id/etBackupTrainNumber"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="@drawable/bg_dark_input"
+                                android:fontFamily="monospace"
+                                android:hint="Optional 2nd choice train (e.g. 12919)"
+                                android:inputType="number"
+                                android:minHeight="42dp"
+                                android:paddingHorizontal="14dp"
+                                android:paddingVertical="8dp"
+                                android:textColor="#FFFFFF"
+                                android:textColorHint="#64748B"
+                                android:textSize="14sp" />
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -798,6 +833,29 @@
                                     android:id="@+id/spinnerAutoRefresh"
                                     android:layout_width="0dp"
                                     android:layout_height="44dp"
+                                    android:layout_weight="1"
+                                    android:background="@drawable/bg_dark_input" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="10dp"
+                                    android:text="Max auto\nretries"
+                                    android:textColor="#CBD5E1"
+                                    android:textSize="13sp" />
+
+                                <Spinner
+                                    android:id="@+id/spinnerMaxRetries"
+                                    android:layout_width="0dp"
+                                    android:layout_height="42dp"
                                     android:layout_weight="1"
                                     android:background="@drawable/bg_dark_input" />
                             </LinearLayout>
@@ -1414,6 +1472,46 @@
             android:visibility="gone"
             app:indicatorColor="#8B5CF6"
             app:trackColor="#1E1E2E" />
+
+        <LinearLayout
+            android:id="@+id/llWebRetryBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#2A1215"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvWebRetryMessage"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
+                android:layout_weight="1"
+                android:text="IRCTC server busy — tap Retry"
+                android:textColor="#FCA5A5"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWebRetryNow"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:backgroundTint="#DC2626"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="34dp"
+                android:paddingHorizontal="14dp"
+                android:text="RETRY"
+                android:textAllCaps="true"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                app:cornerRadius="8dp" />
+        </LinearLayout>
 
         <WebView
             android:id="@+id/webView"
