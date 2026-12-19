@@ -270,6 +270,12 @@
     "": ["no preference"]
   };
 
+  var MEAL_PILL_MAP = {
+    V: ["veg", "veg.", "vegetarian", "veg meal"],
+    N: ["non veg", "non-veg", "non vegetarian", "non-vegetarian", "non veg meal"],
+    D: ["no food", "no meal", "none", "dont want food", "don't want food"]
+  };
+
   var UPI_PROVIDER_TEXT_MAP = {
     BHIM_UPI: ["bhim", "upi", "paytm"],
     GPAY: ["google pay", "gpay", "bhim", "upi"],
@@ -554,9 +560,10 @@
     var india = /^(IN|IND|INDIA|INDIAN)$/.test(country);
     var options = Array.from(select.options).filter(function (opt) {
       if (opt.disabled) return false;
-      var text = normalized(opt.textContent);
+      var text = normalized(opt.textContent || opt.text);
       return india ? /^(INDIA|INDIAN|INDIA \(IN\)|INDIA \(IND\)|IN - INDIA)$/.test(text)
-        : text === country || normalized(opt.value) === country;
+        : text === country || normalized(opt.value) === country ||
+          text.indexOf(country + " (") === 0 || text.indexOf("(" + country + ")") !== -1;
     });
     if (options.length !== 1) return false;
     var index = Array.from(select.options).indexOf(options[0]);
@@ -1751,8 +1758,21 @@
     processNext();
   }
 
-  function areBetaSearchFieldsReady(scope, config) {
-    if (globalScope.__tatkalStationQueueRunning) return false;
+  function quotaCardMatches(card, quotaCode) {
+    if (!card || !quotaCode) return true;
+    var upper = String(quotaCode || "").trim().toUpperCase();
+    var text = normalized(card.innerText || card.textContent).replace(/^QUOTA\s*[:*\-–]?\s*/, "").trim();
+    if (!text) return false;
+    if (upper === "TQ") return /\b(?:TATKAL|TQ)\b/.test(text) && !/\bPREMIUM\b/.test(text);
+    if (upper === "PT") return /\b(?:PREMIUM\s+TATKAL|PT)\b/.test(text);
+    var aliases = expandAliases(upper, "quota_select");
+    return aliases.some(function (a) {
+      return a && text.toLowerCase().indexOf(a) !== -1;
+    });
+  }
+
+  function areBetaSearchFieldsReady(scope, config, ignoreQueue) {
+    if (!ignoreQueue && globalScope.__tatkalStationQueueRunning) return false;
     var srcCode = extractStationCode(config.srcStation);
     var dstCode = extractStationCode(config.dstStation);
     if (!srcCode || !dstCode) return false;
@@ -1761,7 +1781,10 @@
       return false;
     }
     if (betaPage("train-search")) {
+      var qCard = config.quota ? findBetaFieldCard(scope, /^quota\b/i, /from|to|date|concession/i, []) : null;
+      var quotaReady = !config.quota || !qCard || quotaCardMatches(qCard, config.quota);
       return !loginOverlay(scope) && !wasStationOverlayRecentlyTouched() &&
+        quotaReady &&
         stationMatches(findBetaFieldCard(scope,/^from\b/i,null,[]),srcCode) &&
         stationMatches(findBetaFieldCard(scope,/^to\b/i,null,[]),dstCode) &&
         dateMatches(journeyDateCard(scope),config.journeyDate);
@@ -1780,6 +1803,10 @@
   function maybeTriggerOnLoadSearch(scope, config, selectors) {
     if (!config || config.availabilityMode === "MANUAL") return railTrace("search","mode");
     if (globalScope.__tatkalManualPaused) return;
+    if (config.waitForScheduledTrigger && !globalScope.__tatkalScheduledFired) {
+      railStep("Waiting " + (config.autoRefreshSecond || "Timer"));
+      return railTrace("search","waiting_timer");
+    }
     var path = (globalScope.location && globalScope.location.pathname) || "";
     if (!/train-search/i.test(path)) return;
     if (globalScope.__tatkalOnLoadSearchedUrl === globalScope.location.href) return railTrace("search","already_done");
@@ -1915,6 +1942,8 @@
       return setSelectValue(innerSelect, desiredValue, logicalKey);
     }
 
+    var upperDesired = String(desiredValue || "").trim().toUpperCase();
+    var isExactTq = logicalKey === "quota_select" && upperDesired === "TQ";
     var aliases = expandAliases(desiredValue, logicalKey);
     var labelEl = dropdownEl.querySelector(".p-dropdown-label, .ui-dropdown-label");
     var currentLabel = labelEl
@@ -1922,32 +1951,41 @@
       : (dropdownEl.innerText || dropdownEl.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
     for (var a = 0; a < aliases.length; a++) {
       if (currentLabel && currentLabel.indexOf(aliases[a]) !== -1) {
+        if (isExactTq && currentLabel.indexOf("premium") !== -1) continue;
         return false;
       }
     }
 
-    if (dropdownEl.getAttribute("data-tatkal-dd-done") === desiredValue) {
+    var lastDdTs = Number(dropdownEl.getAttribute("data-tatkal-dd-ts") || "0");
+    if (dropdownEl.getAttribute("data-tatkal-dd-done") === desiredValue && Date.now() - lastDdTs < 1200) {
       return false;
     }
     dropdownEl.setAttribute("data-tatkal-dd-done", desiredValue);
+    dropdownEl.setAttribute("data-tatkal-dd-ts", String(Date.now()));
 
     var trigger = dropdownEl.querySelector(".p-dropdown-trigger, .ui-dropdown-trigger, div") || dropdownEl;
-    trigger.click();
+    if (typeof trigger.click === "function") trigger.click();
 
     var doc = dropdownEl.ownerDocument || document;
     var matchAndClick = function () {
-      var items = doc.querySelectorAll(
-        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option'], [role='option'], .cdk-overlay-pane li, .cdk-overlay-pane button"
-      );
-      for (var k = 0; k < aliases.length; k++) {
-        var alias = aliases[k];
-        for (var i = 0; i < items.length; i++) {
-          if (!isVisible(items[i])) continue;
-          var itemText = (items[i].textContent || "").trim().toLowerCase();
-          if (itemText === alias || itemText.indexOf(alias) !== -1) {
-            items[i].click();
-            dropdownEl.setAttribute("data-autofilled", "true");
-            return true;
+      var items = Array.from(doc.querySelectorAll(
+        "p-dropdownitem span, .p-dropdown-item, .ui-dropdown-item, li[role='option'], [role='option'], .cdk-overlay-pane li, .cdk-overlay-pane button, .cdk-overlay-pane div.cursor-pointer"
+      )).filter(function (el) {
+        return isVisible(el) && !(el.closest && el.closest("header, nav, app-header"));
+      });
+      for (var pass = 0; pass < 2; pass++) {
+        for (var k = 0; k < aliases.length; k++) {
+          var alias = aliases[k];
+          for (var i = 0; i < items.length; i++) {
+            var itemText = (items[i].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (!itemText || itemText.length > 90) continue;
+            if (isExactTq && itemText.indexOf("premium") !== -1) continue;
+            var hit = pass === 0 ? itemText === alias : itemText.indexOf(alias) !== -1;
+            if (hit && typeof items[i].click === "function") {
+              items[i].click();
+              dropdownEl.setAttribute("data-autofilled", "true");
+              return true;
+            }
           }
         }
       }
@@ -1959,7 +1997,11 @@
     }
 
     if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
-      setTimeout(matchAndClick, 240);
+      setTimeout(function () {
+        if (!matchAndClick()) {
+          setTimeout(matchAndClick, 260);
+        }
+      }, 220);
       return true;
     }
 
@@ -2183,9 +2225,15 @@
     globalScope.__railCaptchaAlertSig = sig;
     if (capInput && !globalScope.__TATKAL_SIMULATOR_MODE__) {
       try {
-        capInput.scrollIntoView({ behavior: "smooth", block: "center" });
-        capInput.focus();
-        capInput.click();
+        var activeEl = scope.activeElement;
+        var userTypingElsewhere = activeEl && activeEl !== capInput && activeEl !== scope.body &&
+          activeEl !== scope.documentElement && isVisible(activeEl) &&
+          /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || "");
+        if (!userTypingElsewhere) {
+          capInput.scrollIntoView({ behavior: "smooth", block: "center" });
+          capInput.focus();
+          capInput.click();
+        }
       } catch (_err) {}
     }
     try {
@@ -2257,8 +2305,9 @@
         railTraceOnce("login_submit", "login", anyBtn ? "disabled" : "no_button");
         return;
       }
-      if (!loginBtn.getAttribute("data-tatkal-login-submitted")) {
-        loginBtn.setAttribute("data-tatkal-login-submitted", "true");
+      var lastLoginTs = Number(loginBtn.getAttribute("data-tatkal-login-ts") || "0");
+      if (Date.now() - lastLoginTs >= 3500) {
+        loginBtn.setAttribute("data-tatkal-login-ts", String(Date.now()));
         loginBtn.click();
         report.clickedActions.push("auto_submit_beta_login");
         railReportAction("clicked", "auto_submit_beta_login");
@@ -2335,11 +2384,14 @@
       var visibleCaptcha = hasVisibleCaptchaOnPage(loginRoot);
       if (visibleCaptcha) {
         railTraceOnce("login_captcha", "captcha", "visible");
+        var activeInLogin = scope.activeElement || document.activeElement;
+        var editingCredentials = activeInLogin === userInput || activeInLogin === passInput;
         if (
+          !editingCredentials &&
           visibleCaptcha.tagName &&
           visibleCaptcha.tagName.toLowerCase() === "input" &&
           !visibleCaptcha.value &&
-          document.activeElement !== visibleCaptcha
+          activeInLogin !== visibleCaptcha
         ) {
           try { visibleCaptcha.focus(); } catch (_err) {}
         }
@@ -2349,7 +2401,8 @@
 
       if (userInput.value && passInput.value) {
         var immediateBtn = findVisibleLoginButton(scope, passInput || userInput, false);
-        if (immediateBtn && immediateBtn.getAttribute("data-tatkal-login-submitted")) {
+        var immTs = immediateBtn ? Number(immediateBtn.getAttribute("data-tatkal-login-ts") || "0") : 0;
+        if (immediateBtn && Date.now() - immTs < 3500) {
           return;
         }
         attemptBetaLoginSubmit(scope, userInput, passInput, report, filledCreds ? 260 : 120);
@@ -2461,7 +2514,9 @@
       for (var a = 0; a < avlCells.length; a++) {
         var cell = avlCells[a];
         if (!isVisible(cell)) continue;
-        var hasAvl = Boolean(cell.querySelector(".AVAILABLE")) || /AVAILABLE|AVL/i.test(cell.textContent || "");
+        var cellTxt = cell.textContent || "";
+        var hasAvl = (Boolean(cell.querySelector(".AVAILABLE")) && !/\bNOT\s+AVAILABLE\b/i.test(cellTxt)) ||
+          hasConfirmedSeatText(cellTxt);
         if (!config.bookOnlyConfirm || hasAvl) {
           chosenCell = cell;
           break;
@@ -2481,7 +2536,7 @@
         if (gTxt.length < 4 || gTxt.length > 110) continue;
         if (/train\s*schedule|track\s*this\s*train|depart|arrive/i.test(gTxt)) continue;
         if (/(AVAILABLE|AVL\s*\d+|RAC\s*\d*|WL\s*\d+|PQWL|RLWL|TQWL|GNWL|CURR)/i.test(gTxt)) {
-          var isConfirmed = /(AVAILABLE|AVL\s*\d+)/i.test(gTxt);
+          var isConfirmed = hasConfirmedSeatText(gTxt);
           if (!config.bookOnlyConfirm || isConfirmed) {
             chosenCell = gt;
             break;
@@ -2619,10 +2674,16 @@
 
     var visibleBookBtns = buttons.filter(function (btn) { return bookBtnRegex.test(label(btn)); });
 
+    var availCheckedMap = globalScope.__railAvailChecked || (globalScope.__railAvailChecked = {});
+    var chipClickedMap = globalScope.__railChipClicked || (globalScope.__railChipClicked = {});
+
     function attemptClassSelection(cls, isFallback) {
       var key = [train, cls, config.journeyDate, config.srcStation, config.dstStation].join("|");
       var matches = [];
       var sawUnconfirmedBook = false;
+      if (!isFallback && globalScope.__railPrimaryFailedKey === key) {
+        return "unconfirmed";
+      }
 
       visibleBookBtns.forEach(function (btn) {
         var panel = trainPanel(btn);
@@ -2658,7 +2719,7 @@
           }).map(function (chip) { return extractBetaClassCode(label(chip)); });
           var panelBookBtns = visibleBookBtns.filter(function (b) { return trainPanel(b) === panel; });
           var tabOk = activeTabs.length > 0 && activeTabs.every(function (c) { return c === cls; });
-          var avlCheckedOk = globalScope.__railAvailability === key && panelBookBtns.length === 1;
+          var avlCheckedOk = (availCheckedMap[key] || globalScope.__railAvailability === key) && panelBookBtns.length === 1;
           if (!tabOk && !avlCheckedOk) return;
           var bestDrawer = btn.parentElement || panel;
           for (var node = btn.parentElement; node && node !== panel; node = node.parentElement) {
@@ -2680,7 +2741,7 @@
           }
         });
       }
-      if (!matches.length && globalScope.__railAvailability === key && visibleBookBtns.length) {
+      if (!matches.length && (availCheckedMap[key] || globalScope.__railAvailability === key) && visibleBookBtns.length) {
         var trainLen = String(train).length;
         var otherTrainRegex = trainLen === 4 ? /\b\d{4,5}\b/g : /\b\d{5}\b/g;
         var orphanBooks = visibleBookBtns.filter(function (b) { return !trainPanel(b); });
@@ -2723,6 +2784,7 @@
         railTraceOnce("book_skip_" + key, "booking", sawUnconfirmedBook ? "unconfirmed" : "ambiguous");
       }
       if (sawUnconfirmedBook) {
+        if (!isFallback) globalScope.__railPrimaryFailedKey = key;
         return "unconfirmed";
       }
 
@@ -2748,12 +2810,18 @@
         if (!matchedPanel) matchedPanel = panel;
         return btn.getAttribute("aria-selected") !== "true" && btn.getAttribute("aria-pressed") !== "true";
       });
+      var selectedClassPanel = null;
       var hasClassChipAtAll = buttons.some(function (btn) {
-        return extractBetaClassCode(label(btn)) === cls && Boolean(trainPanel(btn));
+        if (extractBetaClassCode(label(btn)) !== cls) return false;
+        var panel = trainPanel(btn);
+        if (!panel) return false;
+        selectedClassPanel = panel;
+        return true;
       });
       var availability = scopedAvailability.length ? scopedAvailability : (!classChips.length ? panelAvailability : []);
       if (!isFallback) railTrace("availability",availability.length === 1 ? "match" : availability.length ? "ambiguous" : "missing");
-      if (!globalScope.__railManualAvailability && availability.length === 1 && globalScope.__railAvailability !== key) {
+      if (!globalScope.__railManualAvailability && availability.length === 1 && !availCheckedMap[key] && globalScope.__railAvailability !== key) {
+        availCheckedMap[key] = true;
         globalScope.__railAvailability = key;
         globalScope.__railPendingAction = { kind: "availability", href: href, at: Date.now() };
         railTrace("availability","click_attempt");
@@ -2772,13 +2840,14 @@
       if (availability.length && !globalScope.__railManualAvailability) return "waiting";
 
       if (!isFallback) railTrace("class",classChips.length === 1 ? "match" : classChips.length ? "ambiguous" : "missing");
-      if (classChips.length === 1 && globalScope.__railClassChip !== key) {
+      if (classChips.length === 1 && !chipClickedMap[key] && globalScope.__railClassChip !== key) {
         railTrace("class","click_attempt");
         railStep(isFallback ? "Selecting Backup " + cls : "Selecting " + cls);
+        chipClickedMap[key] = true;
         globalScope.__railClassChip = key;
-        if (matchedPanel && !matchedPanel.getAttribute("data-tatkal-scrolled")) {
-          matchedPanel.setAttribute("data-tatkal-scrolled", "true");
-          try { matchedPanel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_err) {}
+        if (matchedPanel && typeof matchedPanel.getAttribute === "function" && !matchedPanel.getAttribute("data-tatkal-scrolled")) {
+          if (typeof matchedPanel.setAttribute === "function") matchedPanel.setAttribute("data-tatkal-scrolled", "true");
+          try { if (typeof matchedPanel.scrollIntoView === "function") matchedPanel.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_err) {}
         }
         classChips[0].click();
         report.clickedActions.push("select_train_class:" + train + "_" + cls);
@@ -2794,6 +2863,14 @@
 
       if (!hasClassChipAtAll && !availability.length) {
         return "missing";
+      }
+      if (selectedClassPanel && !classChips.length) {
+        var panelAvlText = resolvePanelAvailabilityText(selectedClassPanel, "");
+        if (/\b(?:REGRET|NOT\s+AVAILABLE|CANCEL)/i.test(panelAvlText) ||
+            (config.bookOnlyConfirm && avlStatusRegex.test(panelAvlText) && !hasConfirmedSeatText(panelAvlText))) {
+          if (!isFallback) globalScope.__railPrimaryFailedKey = key;
+          return "unconfirmed";
+        }
       }
       return "done";
     }
@@ -2811,7 +2888,10 @@
 
     var fallbackBtn = buttons.find(function (btn) { return Boolean(trainPanel(btn)); });
     var fallbackPanel = fallbackBtn ? trainPanel(fallbackBtn) : findBetaMatchedTrainCard(scope, train);
-    if (primaryStatus === "done" && fallbackPanel) {
+    var hasPanelChips = fallbackPanel && Array.from(fallbackPanel.querySelectorAll('button,[role="button"],a')).some(function (chip) {
+      return Boolean(extractBetaClassCode(label(chip)));
+    });
+    if (primaryStatus === "done" && fallbackPanel && !hasPanelChips) {
       tryClickBetaAvailabilityAndBook(fallbackPanel, config, report);
     }
   }
@@ -2924,19 +3004,31 @@
     if (flow.submitted === idx) return true;
     if (flow.previousInput && flow.previousInput.isConnected && isVisible(flow.previousInput) &&
         flow.previousInput.value) return true;
-    var person = passengers[idx] || {};
-    if (!normalized(person.name)) return true;
-    // Stop on an already-listed passenger. Never delete or merge existing rows.
-    if (pageText.split(/\n/).some(function (line) {
-      return normalized(line) === normalized(person.name);
-    })) return true;
 
-    // Detect if Add passenger modal is already open (New passenger tab active or Saved passengers tab active)
+    // Detect if Add passenger modal is already open before checking already-listed rows
     var nameInput = queryFirst(
       scope,
       'input[placeholder*="Full Name" i], input[placeholder*="Govt" i]',
       []
     );
+    var pageLines = pageText.split(/\n/).map(normalized);
+    if ((!nameInput || !isVisible(nameInput)) && !scope.querySelector('[role="dialog"]')) {
+      while (idx < passengers.length) {
+        var candidate = passengers[idx] || {};
+        if (!normalized(candidate.name) || pageLines.indexOf(normalized(candidate.name)) !== -1) {
+          idx++;
+          globalScope.__tatkalBetaPaxIndex = idx;
+        } else {
+          break;
+        }
+      }
+      if (idx >= passengers.length) return true;
+    }
+
+    var person = passengers[idx] || {};
+    if (!normalized(person.name)) return true;
+    // Stop on an already-listed passenger. Never delete or merge existing rows.
+    if (pageLines.indexOf(normalized(person.name)) !== -1) return true;
 
     // If modal is open on "Saved passengers" tab by default, switch to "New passenger" tab first!
     if (!nameInput || !isVisible(nameInput)) {
@@ -3029,7 +3121,9 @@
           var opts = Array.from(doc.querySelectorAll('[role="option"], [role="listbox"] li, [role="listbox"] button, .cdk-overlay-pane li, .cdk-overlay-pane button, .cdk-overlay-pane [role="button"]')).filter(function (o) {
             if (!isVisible(o)) return false;
             var oTxt = normalized(o.innerText || o.textContent);
-            return indiaNat ? /^(INDIA|INDIAN|INDIA \(IN\)|INDIA \(IND\))$/.test(oTxt) : oTxt === reqNat;
+            return indiaNat
+              ? /^(INDIA|INDIAN|INDIA \(IN\)|INDIA \(IND\))$/.test(oTxt)
+              : (oTxt === reqNat || oTxt.indexOf(reqNat + " (") === 0 || oTxt.indexOf("(" + reqNat + ")") !== -1);
           });
           if (opts.length === 1) {
             opts[0].click();
@@ -3056,7 +3150,8 @@
         /\bage\b|passengerAge|psgnAge/i.test(fieldIdentity(input));
     });
     var ageInput = ages.length === 1 ? ages[0] : null;
-    if (ageInput && pax.age !== undefined && !isUserLockedNode(ageInput) && String(ageInput.value) !== String(pax.age)) {
+    if (ageInput && pax.age !== undefined && Number(pax.age) >= 1 && Number(pax.age) <= 125 &&
+        !isUserLockedNode(ageInput) && String(ageInput.value) !== String(pax.age)) {
       setNativeInputValue(ageInput, String(pax.age));
       report.filledFields.push("beta_psgn_age[" + idx + "]");
     }
@@ -3103,20 +3198,55 @@
       }
     }
 
+    // Meal preference (pill buttons or <select> inside Add Passenger modal when present)
+    if (pax.meal && nameInput.getAttribute("data-tatkal-meal-idx") !== String(idx)) {
+      var mealCode = String(pax.meal || "").toUpperCase();
+      var mealSelect = Array.from(modalScope.querySelectorAll("select")).find(function (sel) {
+        return isVisible(sel) && /meal|food|catering/i.test(fieldIdentity(sel));
+      });
+      if (mealSelect) {
+        nameInput.setAttribute("data-tatkal-meal-idx", String(idx));
+        if (setSelectValue(mealSelect, mealCode, "psgn_meal")) {
+          report.filledFields.push("beta_psgn_meal[" + idx + "]");
+        }
+      } else {
+        var mealAliases = MEAL_PILL_MAP[mealCode] || [mealCode.toLowerCase()];
+        for (var ma = 0; ma < mealAliases.length; ma++) {
+          var mAlias = mealAliases[ma];
+          if (!mAlias) continue;
+          var matchedMeal = false;
+          for (var mi = 0; mi < clickables.length; mi++) {
+            var mEl = clickables[mi];
+            if (!isVisible(mEl)) continue;
+            var mTxt = (mEl.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (mTxt === mAlias) {
+              nameInput.setAttribute("data-tatkal-meal-idx", String(idx));
+              mEl.click();
+              report.clickedActions.push("beta_psgn_meal:" + mAlias);
+              matchedMeal = true;
+              break;
+            }
+          }
+          if (matchedMeal) break;
+        }
+      }
+    }
+
     function readyToAdd() {
+      var ageNum = Number(pax.age);
       if (globalScope.__railPassengerFlow !== flow || globalScope.location.href !== flow.href ||
           !nameInput.isConnected || !ageInput || !ageInput.isConnected ||
+          !(ageNum >= 1 && ageNum <= 125) ||
           (isUserLockedNode(ageInput) && ageInput === scope.activeElement) ||
           (isUserLockedNode(nameInput) && nameInput === scope.activeElement) ||
-          normalized(nameInput.value) !== normalized(pax.name) || Number(ageInput.value) !== Number(pax.age)) return false;
+          normalized(nameInput.value) !== normalized(pax.name) || Number(ageInput.value) !== ageNum) return false;
       if (Array.from(modalScope.querySelectorAll("input,select")).some(function (el) {
         return isVisible(el) && (identityField(el) || el.type === "date");
       })) return false;
-      if (!/^(INDIA|INDIAN|IN|IND)$/.test(normalized(requested))) return false;
       var current = countrySelect(modalScope);
       if (current) return matchCountry(current, requested, false);
       if (hasCountry) return betaCountryCardMatches(modalScope, requested);
-      return false; // No verifiable country. Keep the form open for review.
+      return true;
     }
     if (!readyToAdd()) {
       report.skippedKeys.push("manual_passenger_verification");
@@ -3404,13 +3534,23 @@
     var wantWallet = isWalletPaymentMode(config);
     var payRoot = scope.querySelector("app-payment-options");
 
-    if (!payRoot && wantWallet && /payment|review/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
+    if (!payRoot && /payment|review/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
       payRoot = scope.body || scope;
     }
     if (!payRoot || isUserLockedNode(payRoot)) return;
 
+    var flowKey = [
+      (globalScope.location && globalScope.location.href) || "",
+      String(config.paymentMode || "UPI").toUpperCase(),
+      String(config.upiApp || "BHIM_UPI").toUpperCase()
+    ].join("|");
+    var payFlow = globalScope.__railPayFlow;
+    if (!payFlow || payFlow.key !== flowKey) {
+      payFlow = globalScope.__railPayFlow = { key: flowKey, methodDone: false, providerDone: false };
+    }
+
     if (wantWallet) {
-      if (!payRoot.getAttribute("data-tatkal-pay-method")) {
+      if (!payFlow.methodDone) {
         var cats = Array.from(payRoot.querySelectorAll('.bank-type, [role="tab"], button, [role="button"], div.cursor-pointer, label'));
         var exactWalletCat = cats.find(function (el) {
           if (!isVisible(el) || (el.closest && el.closest("header, nav, app-login"))) return false;
@@ -3423,13 +3563,13 @@
           return t.length <= 90 && /\bwallets?\b/.test(t) && t.indexOf("bhim") === -1 && t.indexOf("upi") === -1;
         });
         if (genericWalletCat) {
-          payRoot.setAttribute("data-tatkal-pay-method", "IRCTC_EWALLET");
+          payFlow.methodDone = true;
           genericWalletCat.click();
           report.clickedActions.push("payment_method_irctc_ewallet");
         }
       }
 
-      if (!payRoot.getAttribute("data-tatkal-pay-provider")) {
+      if (!payFlow.providerDone) {
         var walletSubs = Array.from(payRoot.querySelectorAll(".bank-text, button, [role='radio'], [role='button'], label, div.cursor-pointer"));
         var walletPick = walletSubs.find(function (el) {
           if (!isVisible(el) || (el.closest && el.closest("header, nav, app-login"))) return false;
@@ -3437,7 +3577,7 @@
           return t.length <= 90 && /\b(?:irctc\s*)?(?:e[\s-]*wallet|r[\s-]*wallet|rail\s*wallet)\b/.test(t);
         });
         if (walletPick) {
-          payRoot.setAttribute("data-tatkal-pay-provider", "irctc_ewallet");
+          payFlow.providerDone = true;
           if (!isControlSelected(walletPick)) walletPick.click();
           report.clickedActions.push("payment_provider:irctc_ewallet");
         }
@@ -3460,12 +3600,13 @@
       return;
     }
 
-    if (!payRoot.getAttribute("data-tatkal-pay-method")) {
-      var bankTypes = payRoot.querySelectorAll(".bank-type.ng-star-inserted, .bank-type");
+    if (!payFlow.methodDone) {
+      var bankTypes = payRoot.querySelectorAll('.bank-type.ng-star-inserted, .bank-type, [role="tab"], button, [role="button"], div.cursor-pointer, label');
       for (var i = 0; i < bankTypes.length; i++) {
-        var btText = (bankTypes[i].textContent || "").toLowerCase();
-        if (btText.indexOf("bhim") !== -1 || btText.indexOf("upi") !== -1) {
-          payRoot.setAttribute("data-tatkal-pay-method", "UPI");
+        if (!isVisible(bankTypes[i]) || (bankTypes[i].closest && bankTypes[i].closest("header, nav, app-login"))) continue;
+        var btText = (bankTypes[i].innerText || bankTypes[i].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        if (btText.length <= 90 && (btText.indexOf("bhim") !== -1 || /\bupi\b/.test(btText))) {
+          payFlow.methodDone = true;
           bankTypes[i].click();
           report.clickedActions.push("payment_method_bhim_upi");
           break;
@@ -3473,18 +3614,19 @@
       }
     }
 
-    if (!payRoot.getAttribute("data-tatkal-pay-provider")) {
+    if (!payFlow.providerDone) {
       var upiKey = String(config.upiApp || "BHIM_UPI").toUpperCase();
       var aliases = UPI_PROVIDER_TEXT_MAP[upiKey] || ["bhim", "upi", "paytm"];
-      var providers = payRoot.querySelectorAll(".bank-text");
+      var providers = payRoot.querySelectorAll('.bank-text, [role="radio"], button, [role="button"], label, div.cursor-pointer');
       for (var a = 0; a < aliases.length; a++) {
         var alias = aliases[a];
         var picked = false;
         for (var p = 0; p < providers.length; p++) {
-          var pText = (providers[p].textContent || "").toLowerCase();
-          if (pText.indexOf(alias) !== -1 && isVisible(providers[p])) {
-            payRoot.setAttribute("data-tatkal-pay-provider", alias);
-            providers[p].click();
+          if (!isVisible(providers[p]) || (providers[p].closest && providers[p].closest("header, nav, app-login"))) continue;
+          var pText = (providers[p].innerText || providers[p].textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (pText.length <= 90 && pText.indexOf(alias) !== -1) {
+            payFlow.providerDone = true;
+            if (!isControlSelected(providers[p])) providers[p].click();
             report.clickedActions.push("payment_provider:" + alias);
             picked = true;
             break;
@@ -3575,7 +3717,8 @@
       if (nameNodes[i] && psgn.name && setInputValue(nameNodes[i], psgn.name, "psgn_name")) {
         report.filledFields.push("psgn_name[" + i + "]");
       }
-      if (ageNodes[i] && psgn.age !== undefined && setInputValue(ageNodes[i], psgn.age, "psgn_age")) {
+      if (ageNodes[i] && psgn.age !== undefined && Number(psgn.age) >= 1 && Number(psgn.age) <= 125 &&
+          setInputValue(ageNodes[i], psgn.age, "psgn_age")) {
         report.filledFields.push("psgn_age[" + i + "]");
       }
       if (genderNodes[i] && psgn.gender && setInputValue(genderNodes[i], psgn.gender, "psgn_gender")) {
@@ -3598,6 +3741,90 @@
     if (children.length === 0) return;
 
     var childNameNodes = resolveAllFields(scope, selectors, "child_name");
+    if (!globalScope.__TATKAL_SIMULATOR_MODE__) {
+      // Wait for adult passenger modal/list before adding infants on BETA
+      var passengers = Array.isArray(config.passengers) ? config.passengers : [];
+      var activeModalName = queryFirst(scope, 'input[placeholder*="Full Name" i], input[placeholder*="Govt" i]', []);
+      if (activeModalName && isVisible(activeModalName)) return;
+      if (passengers.length > 0 && (globalScope.__tatkalBetaPaxIndex || 0) < passengers.length &&
+          !scope.querySelector("app-passenger input[formcontrolname='passengerName']")) {
+        var pText = (scope.body || scope).innerText || "";
+        var paxSum = pText.match(/\bpassengers\s*\(\s*(\d+)\s*\)/i);
+        if (!paxSum || Number(paxSum[1]) < passengers.length) return;
+      }
+
+      // BETA Infant modal fallback if no classic app-infant inputs exist
+      if (childNameNodes.length === 0 && !scope.querySelector("app-infant")) {
+        var cIdx = globalScope.__tatkalBetaChildIndex || 0;
+        if (cIdx >= children.length) return;
+        var curChild = children[cIdx] || {};
+        if (!normalized(curChild.name)) return;
+        var betaChildInput = queryFirst(scope, 'input[placeholder*="Infant" i], input[placeholder*="Child" i]', []);
+        if (!betaChildInput || !isVisible(betaChildInput)) {
+          var cBtns = scope.querySelectorAll("button, a, div[role='button']");
+          for (var cb = 0; cb < cBtns.length; cb++) {
+            var cBtn = cBtns[cb];
+            if (!isVisible(cBtn) || cBtn.disabled) continue;
+            var cTxt = (cBtn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (/^(\+\s*)?add\s*(infant|child)$/.test(cTxt)) {
+              var lastTs = Number(cBtn.getAttribute("data-tatkal-child-open-ts") || "0");
+              if (Date.now() - lastTs > 1800) {
+                cBtn.setAttribute("data-tatkal-child-open-ts", String(Date.now()));
+                cBtn.click();
+                report.clickedActions.push("beta_open_add_child_modal");
+              }
+              return;
+            }
+          }
+          return;
+        }
+        var cRoot = (betaChildInput.closest && betaChildInput.closest("[role='dialog'], .cdk-overlay-pane, .modal, [class*='sheet'], form")) || scope;
+        if (!isUserLockedNode(betaChildInput) && betaChildInput.value !== curChild.name) {
+          setNativeInputValue(betaChildInput, String(curChild.name));
+          report.filledFields.push("beta_child_name[" + cIdx + "]");
+        }
+        var cAgeEl = cRoot.querySelector('select[formcontrolname*="age" i], select[aria-label*="age" i], input[placeholder*="Age" i]');
+        if (cAgeEl && isVisible(cAgeEl) && curChild.age !== undefined) {
+          setInputValue(cAgeEl, String(curChild.age), "child_age");
+        }
+        var cClickables = cRoot.querySelectorAll("button, [role='button'], label, span");
+        if (betaChildInput.getAttribute("data-tatkal-cgender-idx") !== String(cIdx)) {
+          var cGenderAliases = GENDER_PILL_MAP[String(curChild.gender || "M").toUpperCase()] || ["male"];
+          for (var cg = 0; cg < cClickables.length; cg++) {
+            var cgEl = cClickables[cg];
+            if (!isVisible(cgEl)) continue;
+            var cgTxt = (cgEl.textContent || "").replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (cGenderAliases.indexOf(cgTxt) !== -1) {
+              betaChildInput.setAttribute("data-tatkal-cgender-idx", String(cIdx));
+              cgEl.click();
+              break;
+            }
+          }
+        }
+        if (normalized(betaChildInput.value) === normalized(curChild.name) &&
+            betaChildInput.getAttribute("data-tatkal-csub-idx") !== String(cIdx)) {
+          var cSubBtns = cRoot.querySelectorAll("button");
+          for (var cs = cSubBtns.length - 1; cs >= 0; cs--) {
+            var csBtn = cSubBtns[cs];
+            if (!isVisible(csBtn) || csBtn.disabled) continue;
+            var csTxt = (csBtn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+            if (/^add\s*(infant|child)$|^save$/i.test(csTxt)) {
+              betaChildInput.setAttribute("data-tatkal-csub-idx", String(cIdx));
+              globalScope.__tatkalBetaChildIndex = cIdx + 1;
+              setTimeout(function () {
+                if (!globalScope.__tatkalManualPaused && !csBtn.disabled && isVisible(csBtn)) {
+                  csBtn.click();
+                }
+              }, 240);
+              report.clickedActions.push("beta_submit_child[" + cIdx + "]");
+              break;
+            }
+          }
+        }
+        return;
+      }
+    }
+
     var missingRows = children.length - childNameNodes.length;
 
     if (missingRows > 0) {
@@ -3755,7 +3982,7 @@
     }
 
     // Phase A: If a Boarding Station modal/sheet/dialog is already open, pick target stop directly.
-    var overlays = Array.from(doc.querySelectorAll('[role="dialog"], .cdk-overlay-pane, .p-dialog, [class*="sheet" i], [class*="modal" i]'));
+    var overlays = Array.from(doc.querySelectorAll('[role="dialog"], .cdk-overlay-pane, .p-dialog, .p-overlaypanel, [class*="sheet" i], [class*="drawer" i], [class*="modal" i]'));
     for (var o = overlays.length - 1; o >= 0; o--) {
       var overlay = overlays[o];
       if (!isVisible(overlay)) continue;
@@ -3932,11 +4159,17 @@
         cancelPendingStationQueue();
         globalScope.__railJourney = null;
         globalScope.__railAvailability = null;
+        globalScope.__railAvailChecked = {};
+        globalScope.__railChipClicked = {};
+        globalScope.__railPrimaryFailedKey = null;
         globalScope.__railClass = null;
+        globalScope.__railClassChip = null;
         globalScope.__tatkalOnLoadSearchedUrl = null;
         globalScope.__tatkalLastHref = globalScope.location.href;
         globalScope.__tatkalBetaPaxIndex = 0;
+        globalScope.__tatkalBetaChildIndex = 0;
         globalScope.__railPassengerFlow = null;
+        globalScope.__railPayFlow = null;
         globalScope.__railFareClickedKey = null;
         globalScope.__railPendingAction = null;
         globalScope.__railRetryState = null;
@@ -3946,8 +4179,13 @@
         globalScope.__railCaptchaAlertSig = null;
         globalScope.__railBoardingSelected = "";
         globalScope.__railBoardingOpenAt = 0;
+        if (scope && scope.body && scope.body.removeAttribute) {
+          scope.body.removeAttribute("data-tatkal-pay-method");
+          scope.body.removeAttribute("data-tatkal-pay-provider");
+        }
         if (betaPage("train-search")) {
           globalScope.__railCapturedPnr = "";
+          globalScope.__tatkalScheduledFired = false;
         }
       }
     }
@@ -4054,10 +4292,13 @@
     }
 
     railTrace("fields","done");
+    var boardingBusy = false;
     if (journeyPage) fillJourney(scope, config, selectors, report);
     else if (classicSearch) fillStationsSequentially(scope, config, selectors, report);
     else if (config.boardingStation && !betaPage("train-list")) {
-      if (!applyBetaBoardingStation(scope, config, selectors, report) && /^\/nget\b/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
+      if (applyBetaBoardingStation(scope, config, selectors, report)) {
+        boardingBusy = true;
+      } else if (/^\/nget\b/i.test(String((globalScope.location && globalScope.location.pathname) || ""))) {
         fillStationsSequentially(scope, Object.assign({}, config, { srcStation: "", dstStation: "", journeyDate: "" }), selectors, report);
       }
     }
@@ -4082,9 +4323,11 @@
     }
 
     railTrace("passengers","start");
-    fillPassengers(scope, config, selectors, report);
-    fillChildren(scope, config, selectors, report);
-    applyPassengerExtras(scope, config, report);
+    if (!boardingBusy) {
+      fillPassengers(scope, config, selectors, report);
+      fillChildren(scope, config, selectors, report);
+      applyPassengerExtras(scope, config, report);
+    }
     autoSelectTrainAndClass(scope, config, report);
     applyPaymentSelection(scope, config, report);
     detectAndReportConfirmedBooking(scope, config);
@@ -4103,10 +4346,26 @@
   }
 
   function triggerAvailabilityClick(savedSelectorsInput, rootScope) {
+    globalScope.__tatkalScheduledFired = true;
     var selectors = parseJsonInput(savedSelectorsInput);
     var scope = rootScope || document;
-    if (betaPage("train-search") && (!globalScope.__tatkalLastConfig ||
-        !areBetaSearchFieldsReady(scope,globalScope.__tatkalLastConfig))) return false;
+    if (betaPage("train-list")) {
+      globalScope.__railAvailChecked = {};
+      globalScope.__railChipClicked = {};
+      globalScope.__railPrimaryFailedKey = null;
+      globalScope.__railAvailability = null;
+      globalScope.__railClass = null;
+      globalScope.__railClassChip = null;
+      if (globalScope.__tatkalLastConfig) {
+        selectListedClass(scope, globalScope.__tatkalLastConfig, { filledFields: [], clickedActions: [], skippedKeys: [] });
+        return true;
+      }
+    }
+    if (betaPage("train-search")) {
+      if (!globalScope.__tatkalLastConfig ||
+          !areBetaSearchFieldsReady(scope, globalScope.__tatkalLastConfig, true)) return false;
+      cancelPendingStationQueue();
+    }
     var buttons = scope.querySelectorAll("button, input[type='submit'], input[type='button'], a[role='button']");
     for (var i = 0; i < buttons.length; i++) {
       var b = buttons[i];

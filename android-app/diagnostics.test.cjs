@@ -203,3 +203,429 @@ const afSource = fs.readFileSync(__dirname + "/app/src/main/assets/autofill.js",
   assert.equal(confirmedPayloads.length, 1);
   console.log("BETA boarding popup & PNR capture checks passed");
 })();
+
+// 3. Backup class chip anti-ping-pong & multi-passenger progression checks
+(function verifyBackupChipStabilityAndMultiPax() {
+  const clicks = [];
+  const bodyNode = { nodeType: 1, tagName: "BODY", innerText: "12155 BHOPAL EXP" };
+  const panelAttrs = {};
+  const panelNode = {
+    nodeType: 1,
+    tagName: "DIV",
+    innerText: "12155 BHOPAL EXP\n3A WL 14 Book",
+    parentElement: bodyNode,
+    getAttribute: (name) => (Object.prototype.hasOwnProperty.call(panelAttrs, name) ? panelAttrs[name] : null),
+    setAttribute: (name, val) => { panelAttrs[name] = String(val); },
+    scrollIntoView: () => {},
+    querySelectorAll: () => [],
+  };
+  const makeChip = (code, selected, onClick) => ({
+    nodeType: 1,
+    tagName: "BUTTON",
+    innerText: code,
+    textContent: code,
+    disabled: false,
+    parentElement: panelNode,
+    getAttribute: (name) => (name === "aria-selected" ? (selected ? "true" : "false") : null),
+    setAttribute: () => {},
+    removeAttribute: () => {},
+    matches: () => false,
+    closest: () => null,
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ width: 70, height: 36, top: 10, right: 80, bottom: 46, left: 10 }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    click: onClick,
+  });
+
+  let selected3A = true;
+  let selected2A = false;
+  const chip3A = makeChip("3A", true, () => clicks.push("chip_3A"));
+  chip3A.getAttribute = (n) => (n === "aria-selected" ? (selected3A ? "true" : "false") : null);
+  const chip2A = makeChip("2A", false, () => {
+    clicks.push("chip_2A");
+    selected3A = false;
+    selected2A = true;
+    panelNode.innerText = "12155 BHOPAL EXP\n2A AVAILABLE-0004 Book";
+  });
+  chip2A.getAttribute = (n) => (n === "aria-selected" ? (selected2A ? "true" : "false") : null);
+
+  const bookBtn = {
+    nodeType: 1,
+    tagName: "BUTTON",
+    innerText: "Book",
+    textContent: "Book",
+    disabled: false,
+    parentElement: panelNode,
+    getAttribute: () => null,
+    setAttribute: () => {},
+    removeAttribute: () => {},
+    matches: () => false,
+    closest: () => null,
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ width: 100, height: 40, top: 50, right: 110, bottom: 90, left: 10 }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    click: () => clicks.push(selected2A ? "book_2A" : "book_3A"),
+  };
+  panelNode.querySelectorAll = (sel) => (sel.includes("button") ? [chip3A, chip2A, bookBtn] : []);
+
+  const afDoc = {
+    body: bodyNode,
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("button") ? [chip3A, chip2A, bookBtn] : []),
+  };
+  const afWindow = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/train-list", href: "https://www.irctc.co.in/eticket/train-list" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, {
+    window: afWindow,
+    document: afDoc,
+    location: afWindow.location,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  });
+
+  const cfg = {
+    id: "p_chip",
+    trainNumber: "12155",
+    travelClass: "3A",
+    backupClass: "2A",
+    bookOnlyConfirm: true,
+    journeyDate: "2026-12-20",
+    srcStation: "GWL",
+    dstStation: "BPL",
+    loginManually: true,
+    passengers: [],
+  };
+  afWindow.runAutoFill(cfg, {});
+  assert.deepEqual(clicks, ["chip_2A"]);
+  // Second render after 2A chip loads must book 2A and never bounce back to 3A!
+  afWindow.runAutoFill(cfg, {});
+  assert.deepEqual(clicks, ["chip_2A", "book_2A"]);
+
+  // Multi-passenger: Passenger 0 ("JITENDRA TOMAR") already listed on page -> should open modal for Passenger 1 ("ANITA TOMAR")
+  let addModalOpened = false;
+  const openBtn = {
+    nodeType: 1,
+    tagName: "BUTTON",
+    innerText: "+ Add passenger",
+    textContent: "+ Add passenger",
+    disabled: false,
+    getAttribute: () => null,
+    setAttribute: () => {},
+    removeAttribute: () => {},
+    closest: () => null,
+    getClientRects: () => [1],
+    getBoundingClientRect: () => ({ width: 160, height: 42, top: 200, right: 180, bottom: 242, left: 20 }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    click: () => { addModalOpened = true; },
+  };
+  afWindow.location.pathname = "/eticket/pax-details";
+  afWindow.location.href = "https://www.irctc.co.in/eticket/pax-details";
+  const paxDoc = {
+    body: { nodeType: 1, tagName: "BODY", innerText: "Passengers (1)\nJITENDRA TOMAR\nMobile 9999999999" },
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("button") ? [openBtn] : []),
+  };
+  afWindow.runAutoFill({
+    id: "p_pax",
+    trainNumber: "12155",
+    travelClass: "3A",
+    journeyDate: "2026-12-20",
+    srcStation: "GWL",
+    dstStation: "BPL",
+    loginManually: true,
+    passengers: [
+      { name: "Jitendra Tomar", age: 28, gender: "M", nationality: "India" },
+      { name: "Anita Tomar", age: 26, gender: "F", nationality: "India" },
+    ],
+  }, {}, paxDoc);
+  assert.equal(addModalOpened, true);
+  assert.equal(afWindow.__tatkalBetaPaxIndex, 1);
+  console.log("Backup chip stability & multi-passenger progression checks passed");
+})();
+
+// 4. Scheduled trigger gating, strict TQ quota card verification, non-India/no-nationality modal & payment reset
+(function verifyScheduledTriggerQuotaModalAndPayment() {
+  const mkNode = (tag, extra = {}) => {
+    const attrs = {};
+    return {
+      nodeType: 1,
+      tagName: tag,
+      disabled: false,
+      isConnected: true,
+      click: () => {},
+      getAttribute: (k) => (Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null),
+      setAttribute: (k, v) => { attrs[k] = String(v); },
+      removeAttribute: (k) => { delete attrs[k]; },
+      matches: () => false,
+      closest: () => null,
+      getClientRects: () => [1],
+      getBoundingClientRect: () => ({ width: 200, height: 60, top: 10, right: 210, bottom: 70, left: 10 }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      ...extra,
+    };
+  };
+
+  // 4a. Quota gating & waitForScheduledTrigger
+  const steps = [];
+  let searchClicked = false;
+  let quotaText = "Quota PREMIUM TATKAL";
+  const fromCard = mkNode("DIV", { innerText: "From GWALIOR JN (GWL)", textContent: "From GWALIOR JN (GWL)" });
+  const toCard = mkNode("DIV", { innerText: "To BHOPAL JN (BPL)", textContent: "To BHOPAL JN (BPL)" });
+  const dateCard = mkNode("DIV", { innerText: "Date 20 Dec 2026", textContent: "Date 20 Dec 2026" });
+  const quotaCard = mkNode("DIV");
+  Object.defineProperties(quotaCard, {
+    innerText: { get: () => quotaText },
+    textContent: { get: () => quotaText },
+  });
+  const searchBtn = mkNode("BUTTON", {
+    innerText: "Search Trains",
+    textContent: "Search Trains",
+    click: () => { searchClicked = true; },
+  });
+  const searchDoc = {
+    body: mkNode("BODY", { innerText: "Search Trains" }),
+    querySelector: () => null,
+    querySelectorAll: (sel) => {
+      if (sel.includes("div, button")) return [fromCard, toCard, dateCard, quotaCard];
+      if (sel.includes("button")) return [searchBtn];
+      return [];
+    },
+  };
+  const searchWin = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/train-search", href: "https://www.irctc.co.in/eticket/train-search" },
+    AndroidBridge: { onStepChanged: (s) => steps.push(s), onCaptchaDetected: () => {} },
+  };
+  const timers = [];
+  let nextTimerId = 1;
+  vm.runInNewContext(afSource, {
+    window: searchWin,
+    document: searchDoc,
+    location: searchWin.location,
+    setTimeout: (fn) => { timers.push(fn); return nextTimerId++; },
+    clearTimeout: () => {},
+  });
+
+  const baseSearchCfg = {
+    id: "p_tq",
+    srcStation: "GWALIOR JN - GWL",
+    dstStation: "BHOPAL JN - BPL",
+    journeyDate: "2026-12-20",
+    quota: "TQ",
+    travelClass: "3A",
+    availabilityMode: "AT_10AM",
+    autoRefreshSecond: "59:57",
+    waitForScheduledTrigger: false,
+    loginManually: true,
+    passengers: [],
+  };
+  // PREMIUM TATKAL must NOT pass as TQ
+  searchWin.runAutoFill(baseSearchCfg, {}, searchDoc);
+  while (timers.length) timers.shift()();
+  assert.equal(searchClicked, false);
+
+  // GENERAL must NOT pass as TQ
+  quotaText = "Quota GENERAL";
+  searchWin.runAutoFill(baseSearchCfg, {}, searchDoc);
+  while (timers.length) timers.shift()();
+  assert.equal(searchClicked, false);
+
+  // TATKAL with waitForScheduledTrigger=true must hold off until triggerAvailabilityClick fires
+  quotaText = "Quota TATKAL";
+  searchWin.runAutoFill({ ...baseSearchCfg, waitForScheduledTrigger: true }, {}, searchDoc);
+  while (timers.length) timers.shift()();
+  assert.equal(searchClicked, false);
+  assert(steps.includes("Waiting 59:57"));
+
+  assert.equal(searchWin.triggerAvailabilityClick({}, searchDoc), true);
+  assert.equal(searchClicked, true);
+
+  // 4b. Passenger modal without nationality + Non-India (Nepal) + Meal <select>
+  const makeSelect = (id, options, initialIdx = 0) => {
+    const opts = options.map(([value, text]) => ({ value, text, textContent: text, selected: false }));
+    opts[initialIdx].selected = true;
+    const sel = mkNode("SELECT", {
+      id,
+      name: id,
+      options: opts,
+      selectedIndex: initialIdx,
+      dispatchEvent: () => {},
+    });
+    Object.defineProperty(sel, "value", {
+      get() { return this.options[this.selectedIndex]?.value || ""; },
+      set(v) {
+        const i = this.options.findIndex((o) => o.value === v);
+        if (i >= 0) {
+          this.selectedIndex = i;
+          this.options.forEach((o, oi) => { o.selected = oi === i; });
+        }
+      },
+    });
+    return sel;
+  };
+  const makeTextInput = (placeholder, attrs = {}) => {
+    const elAttrs = { placeholder, ...attrs };
+    return mkNode("INPUT", {
+      type: attrs.type || "text",
+      placeholder,
+      value: "",
+      getAttribute: (k) => (Object.prototype.hasOwnProperty.call(elAttrs, k) ? elAttrs[k] : null),
+      setAttribute: (k, v) => { elAttrs[k] = String(v); },
+      dispatchEvent: () => {},
+    });
+  };
+
+  let submittedNoNat = false;
+  const noNatName = makeTextInput("Full Name (As per Govt ID)");
+  const noNatAge = makeTextInput("Age", { type: "number", formcontrolname: "passengerAge" });
+  const noNatSubmit = mkNode("BUTTON", {
+    innerText: "Add Passenger",
+    textContent: "Add Passenger",
+    click: () => { submittedNoNat = true; },
+  });
+  const noNatModal = mkNode("DIV", {
+    innerText: "Add Passenger",
+    querySelector: (sel) => (sel === "button" ? noNatSubmit : null),
+    querySelectorAll: (sel) => {
+      if (sel === "input") return [noNatName, noNatAge];
+      if (sel === "button") return [noNatSubmit];
+      if (sel.includes("button")) return [noNatSubmit];
+      return [];
+    },
+  });
+  noNatName.closest = () => noNatModal;
+
+  const paxWin = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/pax-details", href: "https://www.irctc.co.in/eticket/pax-details" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  const paxTimers = [];
+  const noNatDoc = {
+    body: mkNode("BODY", { innerText: "Passenger Details Mobile 9876543210" }),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("Full Name") ? [noNatName] : sel.includes("button") ? [noNatSubmit] : []),
+  };
+  vm.runInNewContext(afSource, {
+    window: paxWin,
+    document: noNatDoc,
+    location: paxWin.location,
+    Event,
+    setTimeout: (fn) => { paxTimers.push(fn); return paxTimers.length; },
+    clearTimeout: () => {},
+  });
+  paxWin.runAutoFill({
+    id: "p_no_nat",
+    trainNumber: "12155",
+    travelClass: "3A",
+    journeyDate: "2026-12-20",
+    srcStation: "GWL",
+    dstStation: "BPL",
+    loginManually: true,
+    passengers: [{ name: "Sita Devi", age: 29, gender: "F", nationality: "India" }],
+  }, {}, noNatDoc);
+  while (paxTimers.length) paxTimers.shift()();
+  assert.equal(submittedNoNat, true);
+
+  // Non-India passenger (Nepal) + Meal <select>
+  let submittedNepal = false;
+  const nepalName = makeTextInput("Full Name (As per Govt ID)");
+  const nepalAge = makeTextInput("Age", { type: "number", formcontrolname: "passengerAge" });
+  const nepalCountrySel = makeSelect("passengerCountry", [["IN", "India"], ["NP", "Nepal"]], 0);
+  nepalCountrySel.getAttribute = (k) => (k === "formcontrolname" ? "passengerCountry" : null);
+  const mealSel = makeSelect("passengerFoodChoice", [["", "Select Meal"], ["V", "Veg"], ["N", "Non Veg"]], 0);
+  mealSel.getAttribute = (k) => (k === "formcontrolname" ? "passengerFoodChoice" : null);
+  const nepalSubmit = mkNode("BUTTON", {
+    innerText: "Add Passenger",
+    textContent: "Add Passenger",
+    click: () => { submittedNepal = true; },
+  });
+  const nepalModal = mkNode("DIV", {
+    innerText: "Add Passenger Nationality Meal",
+    querySelector: (sel) => (sel === "button" ? nepalSubmit : sel === 'select[formcontrolname="passengerCountry"]' ? nepalCountrySel : null),
+    querySelectorAll: (sel) => {
+      if (sel === "input") return [nepalName, nepalAge];
+      if (sel === "select") return [nepalCountrySel, mealSel];
+      if (sel === "button") return [nepalSubmit];
+      if (sel.includes("button")) return [nepalSubmit];
+      return [];
+    },
+  });
+  nepalName.closest = () => nepalModal;
+  paxWin.__tatkalBetaPaxIndex = 0;
+  paxWin.__railPassengerFlow = null;
+  const nepalDoc = {
+    body: mkNode("BODY", { innerText: "Passenger Details Mobile 9876543210" }),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel.includes("Full Name") ? [nepalName] : sel.includes("button") ? [nepalSubmit] : []),
+  };
+  paxWin.runAutoFill({
+    id: "p_nepal",
+    trainNumber: "12155",
+    travelClass: "3A",
+    journeyDate: "2026-12-20",
+    srcStation: "GWL",
+    dstStation: "BPL",
+    loginManually: true,
+    passengers: [{ name: "Ramesh Thapa", age: 30, gender: "M", nationality: "Nepal", meal: "N" }],
+  }, {}, nepalDoc);
+  while (paxTimers.length) paxTimers.shift()();
+  assert.equal(nepalCountrySel.value, "NP");
+  assert.equal(mealSel.value, "N");
+  assert.equal(submittedNepal, true);
+
+  // 4c. Payment flow SPA reset across bookings
+  let methodClicks = 0;
+  let providerClicks = 0;
+  const payMethodBtn = mkNode("BUTTON", {
+    innerText: "BHIM UPI",
+    textContent: "BHIM UPI",
+    click: () => { methodClicks++; },
+  });
+  const payProviderBtn = mkNode("DIV", {
+    innerText: "Paytm / BHIM UPI",
+    textContent: "Paytm / BHIM UPI",
+    click: () => { providerClicks++; },
+  });
+  const payRoot = mkNode("APP-PAYMENT-OPTIONS", {
+    querySelectorAll: (sel) => (sel.includes("bank-type") ? [payMethodBtn] : sel.includes("bank-text") ? [payProviderBtn] : []),
+  });
+  const payDoc = {
+    body: mkNode("BODY", { innerText: "Payment" }),
+    querySelector: (sel) => (sel === "app-payment-options" ? payRoot : null),
+    querySelectorAll: () => [],
+  };
+  const payWin = {
+    location: { origin: "https://www.irctc.co.in", pathname: "/eticket/payment", href: "https://www.irctc.co.in/eticket/payment?tx=1" },
+    AndroidBridge: { onStepChanged: () => {}, onCaptchaDetected: () => {} },
+  };
+  vm.runInNewContext(afSource, {
+    window: payWin,
+    document: payDoc,
+    location: payWin.location,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  });
+  const payCfg = { id: "p_pay", paymentMode: "UPI", upiApp: "PAYTM", upiVpa: "user@paytm", passengers: [] };
+  payWin.runAutoFill(payCfg, {}, payDoc);
+  assert.equal(methodClicks, 1);
+  assert.equal(providerClicks, 1);
+
+  // Repeated tick on same URL does not double-click
+  payWin.runAutoFill(payCfg, {}, payDoc);
+  assert.equal(methodClicks, 1);
+  assert.equal(providerClicks, 1);
+
+  // Second booking href resets __railPayFlow automatically
+  payWin.location.href = "https://www.irctc.co.in/eticket/payment?tx=2";
+  payWin.runAutoFill(payCfg, {}, payDoc);
+  assert.equal(methodClicks, 2);
+  assert.equal(providerClicks, 2);
+
+  console.log("Scheduled trigger, TQ quota gating, non-India modal & payment reset checks passed");
+})();
+

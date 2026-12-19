@@ -150,6 +150,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etGstin: EditText
     private lateinit var etTargetUrl: EditText
     private lateinit var switchAutoFill: SwitchMaterial
+    private lateinit var bookNowContainer: LinearLayout
     private lateinit var btnBookNow: MaterialButton
 
     private lateinit var spinnerLanguage: Spinner
@@ -202,8 +203,10 @@ class MainActivity : AppCompatActivity() {
     private var irctcPingMs: Long? = null
     private var lastClockSyncAttemptAtMs = 0L
     private var lastCaptchaAlertAtMs = 0L
+    private var lastTrainOverlayClosedAtMs = 0L
     private var scheduledTriggerKeyFired: String = ""
     private var preLoginReminderKeyFired: String = ""
+    private var keyboardLayoutListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
 
     private val profileIds = mutableListOf<String>()
     private val clockHandler = Handler(Looper.getMainLooper())
@@ -360,6 +363,7 @@ class MainActivity : AppCompatActivity() {
         setupTrainPicker()
         setupWebView()
         setupBackNavigation()
+        setupKeyboardAwareBookBar()
 
         reloadProfilesAndFormUi()
         syncServerClockOffset(force = true)
@@ -368,7 +372,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         clockHandler.post(clockRunnable)
-        updateKeepScreenOn(webBookingOverlay.visibility == View.VISIBLE)
+        val webVisible = webBookingOverlay.visibility == View.VISIBLE
+        updateKeepScreenOn(webVisible)
+        if (webVisible && !isWebAutoFillPaused) {
+            scheduleAutoFill(600L)
+        }
     }
 
     private fun updateKeepScreenOn(keepAwake: Boolean) {
@@ -382,6 +390,23 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         clockHandler.removeCallbacks(clockRunnable)
+    }
+
+    override fun onDestroy() {
+        clockHandler.removeCallbacksAndMessages(null)
+        keyboardLayoutListener?.let {
+            if (::mainShellContainer.isInitialized) {
+                mainShellContainer.viewTreeObserver.removeOnGlobalLayoutListener(it)
+            }
+        }
+        keyboardLayoutListener = null
+        if (::webView.isInitialized) {
+            runCatching {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+        super.onDestroy()
     }
 
     private fun migrateLegacyUrlIfNeeded() {
@@ -456,6 +481,7 @@ class MainActivity : AppCompatActivity() {
         etGstin = findViewById(R.id.etGstin)
         etTargetUrl = findViewById(R.id.etTargetUrl)
         switchAutoFill = findViewById(R.id.switchAutoFill)
+        bookNowContainer = findViewById(R.id.bookNowContainer)
         btnBookNow = findViewById(R.id.btnBookNow)
 
         spinnerLanguage = findViewById(R.id.spinnerLanguage)
@@ -514,6 +540,7 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 updatePaymentFieldsVisibility()
+                evaluateReadyCheck()
             }
         }
     }
@@ -707,12 +734,92 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
+        cbLoginManually.setOnCheckedChangeListener { _, _ -> evaluateReadyCheck() }
+
         btnBookNow.setOnClickListener {
-            if (saveFormFromUi()) {
+            if (System.currentTimeMillis() - lastTrainOverlayClosedAtMs < 650L) {
+                return@setOnClickListener
+            }
+            if (trainPickerOverlay.visibility == View.VISIBLE) {
+                return@setOnClickListener
+            }
+            if (saveFormFromUi() && validateBookingFormReady()) {
+                hideKeyboard()
                 scheduledTriggerKeyFired = ""
                 openLiveBookingWebView(autoRunCaptureHint = false, freshBooking = true)
             }
         }
+    }
+
+    private fun setupKeyboardAwareBookBar() {
+        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            if (!::mainShellContainer.isInitialized || !::bookNowContainer.isInitialized) return@OnGlobalLayoutListener
+            val rect = android.graphics.Rect()
+            mainShellContainer.getWindowVisibleDisplayFrame(rect)
+            val screenHeight = mainShellContainer.rootView.height
+            if (screenHeight <= 0) return@OnGlobalLayoutListener
+            val keypadHeight = screenHeight - rect.bottom
+            val keyboardOpen = keypadHeight > screenHeight * 0.15
+            val trainPickerOpen = ::trainPickerOverlay.isInitialized && trainPickerOverlay.visibility == View.VISIBLE
+            val targetVisibility = if (keyboardOpen || trainPickerOpen) View.GONE else View.VISIBLE
+            if (bookNowContainer.visibility != targetVisibility) {
+                bookNowContainer.visibility = targetVisibility
+            }
+        }
+        keyboardLayoutListener = listener
+        mainShellContainer.viewTreeObserver.addOnGlobalLayoutListener(listener)
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        val token = currentFocus?.windowToken ?: mainShellContainer.windowToken
+        imm?.hideSoftInputFromWindow(token, 0)
+        currentFocus?.clearFocus()
+    }
+
+    private fun validateBookingFormReady(): Boolean {
+        val srcCode = formProfileManager.extractStationCode(etSrcStation.text.toString())
+        val dstCode = formProfileManager.extractStationCode(etDstStation.text.toString())
+        if (!srcCode.matches(Regex("^[A-Z0-9]{2,5}$")) || !dstCode.matches(Regex("^[A-Z0-9]{2,5}$"))) {
+            Toast.makeText(this, "Valid From & To stations select karein.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (srcCode.equals(dstCode, ignoreCase = true)) {
+            Toast.makeText(this, "From aur To station same nahi ho sakte.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val dateStr = etJourneyDate.text.toString().trim()
+        if (!dateStr.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
+            Toast.makeText(this, "Valid Journey Date select karein.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val trainNo = etTrainNumber.text.toString().trim()
+        if (trainNo.isNotEmpty() && !trainNo.matches(Regex("^\\d{4,5}$"))) {
+            Toast.makeText(this, "Train No 4 ya 5 digit ka hona chahiye.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (!cbLoginManually.isChecked && (etUsername.text.toString().isBlank() || etPassword.text.toString().isEmpty())) {
+            Toast.makeText(this, "IRCTC Username/Password bharein ya 'Login manually' check karein.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        var validPax = 0
+        for (i in 0 until passengersContainer.childCount) {
+            val row = passengersContainer.getChildAt(i)
+            val pName = row.findViewById<EditText>(R.id.etPsgnName).text.toString().trim()
+            val pAge = row.findViewById<EditText>(R.id.etPsgnAge).text.toString().trim().toIntOrNull() ?: 0
+            if (pName.isNotEmpty()) {
+                if (pAge !in 1..125) {
+                    Toast.makeText(this, "Passenger ${i + 1} (${pName}) ki valid Age (1-125) bharein.", Toast.LENGTH_LONG).show()
+                    return false
+                }
+                validPax++
+            }
+        }
+        if (validPax == 0) {
+            Toast.makeText(this, "Kam se kam 1 valid Passenger Name & Age add karein.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        return true
     }
 
     private fun updateTimingHintForSelection(checkedId: Int) {
@@ -1226,7 +1333,7 @@ class MainActivity : AppCompatActivity() {
 
             paxArray.put(JSONObject().apply {
                 put("name", name)
-                put("age", ageStr.toIntOrNull() ?: 25)
+                put("age", ageStr.toIntOrNull() ?: 0)
                 put("optBerth", card.findViewById<CheckBox>(R.id.cbOptBerth).isChecked)
                 put("gender", GENDER_PAIRS.getOrNull(spG)?.second ?: "M")
                 put("berth", selectedPreference(spB))
@@ -1409,8 +1516,15 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
         }
-        val container = field.parent as LinearLayout
-        container.addView(shortcuts, container.indexOfChild(field) + 1,
+        val rawParent = field.parent as LinearLayout
+        val (container, insertAt) = if (rawParent.orientation == LinearLayout.HORIZONTAL) {
+            val outer = rawParent.parent as? LinearLayout
+            if (outer != null) outer to (outer.indexOfChild(rawParent) + 1)
+            else rawParent to (rawParent.indexOfChild(field) + 1)
+        } else {
+            rawParent to (rawParent.indexOfChild(field) + 1)
+        }
+        container.addView(shortcuts, insertAt,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         shortcuts.setOnClickListener {
             cancel()
@@ -1524,9 +1638,15 @@ class MainActivity : AppCompatActivity() {
         return localCode to rawInput
     }
 
+    private fun closeTrainPickerOverlay() {
+        hideKeyboard()
+        lastTrainOverlayClosedAtMs = System.currentTimeMillis()
+        trainPickerOverlay.visibility = View.GONE
+    }
+
     private fun setupTrainPicker() {
         btnCloseTrainPicker.setOnClickListener {
-            trainPickerOverlay.visibility = View.GONE
+            closeTrainPickerOverlay()
         }
 
         btnRetryTrainSearch.setOnClickListener {
@@ -1539,7 +1659,7 @@ class MainActivity : AppCompatActivity() {
             if (entered.isNotEmpty()) {
                 etTrainNumber.setText(entered)
                 saveFormFromUi()
-                trainPickerOverlay.visibility = View.GONE
+                closeTrainPickerOverlay()
                 Toast.makeText(this, "Train $entered selected.", Toast.LENGTH_SHORT).show()
             }
         }
@@ -1602,7 +1722,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchConfirmTktSchedule(trainNo: String): List<RouteStopOption> {
         return runCatching {
-            val conn = (URL("https://cttrainsapi.confirmtkt.com/api/v1/trains/schedule?trainNumber=$trainNo").openConnection() as HttpURLConnection).apply {
+            val encodedTrain = URLEncoder.encode(trainNo.trim(), "UTF-8")
+            val conn = (URL("https://cttrainsapi.confirmtkt.com/api/v1/trains/schedule?trainNumber=$encodedTrain").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
@@ -1639,7 +1760,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchErailTrainRoute(trainNo: String): List<RouteStopOption> {
         return runCatching {
-            val conn = (URL("https://erail.in/data.aspx?Action=TRAINROUTE&Data1=$trainNo&Data2=0").openConnection() as HttpURLConnection).apply {
+            val encodedTrain = URLEncoder.encode(trainNo.trim(), "UTF-8")
+            val conn = (URL("https://erail.in/data.aspx?Action=TRAINROUTE&Data1=$encodedTrain&Data2=0").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
                 requestMethod = "GET"
@@ -1672,6 +1794,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openTrainPicker() {
+        hideKeyboard()
         val baseDate = parseDateOrToday(etJourneyDate.text.toString().trim())
         etQuickTrainNo.setText(etTrainNumber.text.toString().trim())
         trainPickerOverlay.visibility = View.VISIBLE
@@ -1786,7 +1909,9 @@ class MainActivity : AppCompatActivity() {
         if (srcCode.isBlank() || dstCode.isBlank()) return emptyList()
         return try {
             val doj = date.format(DateTimeFormatter.ofPattern("dd-MM-yyyy", Locale.US))
-            val urlStr = "https://cttrainsapi.confirmtkt.com/api/v1/trains/search?sourceStationCode=$srcCode&destinationStationCode=$dstCode&addAvailability=true&dateOfJourney=$doj&quota=GN"
+            val encSrc = URLEncoder.encode(srcCode.trim(), "UTF-8")
+            val encDst = URLEncoder.encode(dstCode.trim(), "UTF-8")
+            val urlStr = "https://cttrainsapi.confirmtkt.com/api/v1/trains/search?sourceStationCode=$encSrc&destinationStationCode=$encDst&addAvailability=true&dateOfJourney=$doj&quota=GN"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 7000
                 readTimeout = 7000
@@ -1925,7 +2050,9 @@ class MainActivity : AppCompatActivity() {
     private fun fetchErailTrains(srcCode: String, dstCode: String, date: LocalDate): List<TrainOption> {
         if (srcCode.isBlank() || dstCode.isBlank()) return emptyList()
         return try {
-            val urlStr = "https://erail.in/rail/getTrains.aspx?Station_From=$srcCode&Station_To=$dstCode&DataSource=0&Language=0&Cache=true"
+            val encSrc = URLEncoder.encode(srcCode.trim(), "UTF-8")
+            val encDst = URLEncoder.encode(dstCode.trim(), "UTF-8")
+            val urlStr = "https://erail.in/rail/getTrains.aspx?Station_From=$encSrc&Station_To=$encDst&DataSource=0&Language=0&Cache=true"
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 6000
                 readTimeout = 6000
@@ -2090,7 +2217,7 @@ class MainActivity : AppCompatActivity() {
                         spinnerClass.setSelection(clsIdx, false)
                     }
                     saveFormFromUi()
-                    trainPickerOverlay.visibility = View.GONE
+                    closeTrainPickerOverlay()
                     Toast.makeText(this, "Selected ${train.number} (${cls.code})", Toast.LENGTH_SHORT).show()
                 }
                 container.addView(box)
@@ -2313,7 +2440,11 @@ class MainActivity : AppCompatActivity() {
                 var parsedIntent: Intent? = null
                 return try {
                     parsedIntent = if (scheme == "intent") {
-                        Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME)
+                        Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME).apply {
+                            addCategory(Intent.CATEGORY_BROWSABLE)
+                            component = null
+                            selector = null
+                        }
                     } else {
                         Intent(Intent.ACTION_VIEW, uri)
                     }
@@ -2499,7 +2630,11 @@ class MainActivity : AppCompatActivity() {
                         if (bmp != null) {
                             thread {
                                 val fileName = "Tatkal_Receipt_${System.currentTimeMillis()}.png"
-                                val savedPath = saveReceiptBitmapToStorage(bmp, fileName)
+                                val savedPath = try {
+                                    saveReceiptBitmapToStorage(bmp, fileName)
+                                } finally {
+                                    bmp.recycle()
+                                }
                                 runOnUiThread {
                                     Toast.makeText(
                                         this,
@@ -2653,6 +2788,35 @@ class MainActivity : AppCompatActivity() {
         updateKeepScreenOn(false)
     }
 
+    private fun isWaitingForScheduledTrigger(profile: JSONObject): Boolean {
+        val availMode = profile.optString("availabilityMode", "AT_10AM")
+        val targetHourMinus1 = when (availMode) {
+            "AT_8AM" -> 7
+            "AT_10AM" -> 9
+            "AT_11AM" -> 10
+            else -> -1
+        }
+        val refreshSetting = profile.optString("autoRefreshSecond", "59:57")
+        if (targetHourMinus1 < 0 || refreshSetting == "OFF" || !refreshSetting.contains(":")) return false
+
+        val parts = refreshSetting.split(":")
+        val triggerMin = (parts.getOrNull(0)?.toIntOrNull() ?: 59).coerceIn(0, 59)
+        val triggerSec = (parts.getOrNull(1)?.toIntOrNull() ?: 57).coerceIn(0, 59)
+
+        val istZone = ZoneId.of("Asia/Kolkata")
+        val now = Instant.now().plusMillis(serverClockOffsetMs).atZone(istZone)
+        val triggerKey = "${now.toLocalDate()}-$availMode-$triggerMin-$triggerSec"
+        if (scheduledTriggerKeyFired == triggerKey) return false
+
+        val triggerTime = ZonedDateTime.of(
+            now.toLocalDate(),
+            LocalTime.of(targetHourMinus1, triggerMin, triggerSec),
+            istZone
+        )
+        val windowStart = triggerTime.minusMinutes(15)
+        return !now.isBefore(windowStart) && now.isBefore(triggerTime)
+    }
+
     private fun injectAndRunAutoFill() {
         if (isWebAutoFillPaused || !webBookingOverlay.isShown || isFinishing || isDestroyed) return
         val origin = android.net.Uri.parse(webView.url ?: return)
@@ -2660,7 +2824,10 @@ class MainActivity : AppCompatActivity() {
         val autofillScript = cachedAutoFillJs ?: readAssetFile("autofill.js").also {
             cachedAutoFillJs = it
         }
-        val userConfigJson = formProfileManager.getActiveProfileJson()
+        val profile = formProfileManager.getActiveProfile()
+        val userConfigJson = JSONObject(profile.toString()).apply {
+            put("waitForScheduledTrigger", isWaitingForScheduledTrigger(profile))
+        }.toString()
         val savedSelectorsJson = selectorManager.getSelectorsJson()
 
         val jsCall = buildString {
@@ -2849,7 +3016,11 @@ class MainActivity : AppCompatActivity() {
         val bmp = captureWebViewReceiptBitmap()
         thread {
             val receiptPath = if (bmp != null) {
-                saveReceiptBitmapToStorage(bmp, "Tatkal_PNR_${pnr}.png") ?: ""
+                try {
+                    saveReceiptBitmapToStorage(bmp, "Tatkal_PNR_${pnr}.png") ?: ""
+                } finally {
+                    bmp.recycle()
+                }
             } else ""
             val existingRaw = appPrefs.getString(KEY_SAVED_PNRS, "[]") ?: "[]"
             val existingArr = runCatching { JSONArray(existingRaw) }.getOrDefault(JSONArray())
@@ -2927,7 +3098,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     webBookingOverlay.visibility == View.VISIBLE && webView.canGoBack() -> webView.goBack()
                     webBookingOverlay.visibility == View.VISIBLE -> closeBookingOverlay()
-                    trainPickerOverlay.visibility == View.VISIBLE -> trainPickerOverlay.visibility = View.GONE
+                    trainPickerOverlay.visibility == View.VISIBLE -> closeTrainPickerOverlay()
                     tabLayout.selectedTabPosition != 0 -> tabLayout.getTabAt(0)?.select()
                     else -> {
                         isEnabled = false
